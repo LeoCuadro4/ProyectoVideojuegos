@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Builds the Level01 overlay and pause panel using the project's pixel-art palette.
+/// Builds the Level01 overlay and pause panel using the levels' cartoon palette (cream + dark outline).
 /// UI graphics are generated at runtime so this feature adds no external art assets.
 /// </summary>
 [DisallowMultipleComponent]
@@ -17,6 +17,10 @@ public sealed class Level01HudController : MonoBehaviour
 
     private const string MainMenuScene = "MainMenu";
     private const string LevelScene = "Level01";
+
+    // Misma paleta que los niveles: crema con contorno marrón oscuro.
+    private static readonly Color32 PanelColor = new Color32(255, 242, 214, 245);
+    private static readonly Color32 InkColor = new Color32(74, 46, 32, 255);
 
     private Canvas canvas;
     private GameObject pausePanel;
@@ -77,35 +81,34 @@ public sealed class Level01HudController : MonoBehaviour
     private void BuildHud()
     {
         RectTransform root = (RectTransform)canvas.transform;
-        Color32 panelFill = new Color32(24, 75, 92, 232);
-        Color32 panelEdge = new Color32(255, 226, 157, 255);
-
-        Image infoPanel = CreatePanel("HUD Info Panel", root, panelFill, panelEdge);
+        Image infoPanel = CreatePanel("HUD Info Panel", root, PanelColor);
         SetRect(infoPanel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(24f, -22f), new Vector2(438f, 112f));
+        // Sin este pivote el panel quedaba centrado en la esquina y medio fuera de la pantalla.
+        infoPanel.rectTransform.pivot = new Vector2(0f, 1f);
 
         CreateText("Level Label", infoPanel.rectTransform, "NIVEL 1", 24,
-            new Color32(255, 239, 190, 255), TextAnchor.MiddleLeft,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(22f, -12f), new Vector2(-44f, 34f));
+            InkColor, TextAnchor.MiddleLeft,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -32f), new Vector2(-48f, 36f));
 
         timerText = CreateText("Run Timer", infoPanel.rectTransform, "00:00", 28,
-            new Color32(255, 250, 220, 255), TextAnchor.MiddleRight,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -12f), new Vector2(-44f, 34f));
+            InkColor, TextAnchor.MiddleRight,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -32f), new Vector2(-48f, 36f));
 
         CreateText("Lives Label", infoPanel.rectTransform, "VIDAS", 20,
-            new Color32(190, 232, 202, 255), TextAnchor.MiddleLeft,
-            new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(22f, 19f), new Vector2(98f, 36f));
+            InkColor, TextAnchor.MiddleLeft,
+            new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(76f, 30f), new Vector2(104f, 36f));
 
         Sprite heart = CreateHeartSprite();
         for (int i = 0; i < 3; i++)
         {
             Image heartImage = CreateImage("Life Heart " + (i + 1), infoPanel.rectTransform, heart);
             SetRect(heartImage.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(138f + i * 48f, 21f), new Vector2(34f, 30f));
+                new Vector2(150f + i * 46f, 30f), new Vector2(34f, 30f));
         }
 
         Button pauseButton = CreateButton(root, "Pause Button", "PAUSA", new Vector2(146f, 58f),
-            new Color32(206, 157, 61, 255), PauseGame);
+            new Color32(255, 176, 59, 255), PauseGame);
         SetRect(pauseButton.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f),
             new Vector2(-98f, -54f), new Vector2(150f, 62f));
     }
@@ -114,11 +117,10 @@ public sealed class Level01HudController : MonoBehaviour
     {
         RectTransform root = (RectTransform)canvas.transform;
         Image dimmer = CreateImage("Pause Dimmer", root, null);
-        dimmer.color = new Color32(12, 31, 40, 170);
+        dimmer.color = new Color32(40, 28, 20, 150);
         SetRect(dimmer.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-        Image panel = CreatePanel("Pause Panel", root,
-            new Color32(24, 75, 92, 250), new Color32(255, 226, 157, 255));
+        Image panel = CreatePanel("Pause Panel", root, PanelColor);
         SetRect(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             Vector2.zero, new Vector2(610f, 570f));
 
@@ -138,29 +140,27 @@ public sealed class Level01HudController : MonoBehaviour
             Vector2.zero, new Vector2(610f, 570f));
 
         CreateText("Pause Title", panel.rectTransform, "PAUSA", 44,
-            new Color32(255, 239, 190, 255), TextAnchor.MiddleCenter,
+            InkColor, TextAnchor.MiddleCenter,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -24f), new Vector2(-56f, 72f));
 
         CreateButton(panel.rectTransform, "Resume Button", "CONTINUAR", new Vector2(0f, 112f),
-            new Color32(54, 153, 122, 255), ResumeGame);
+            new Color32(118, 196, 74, 255), ResumeGame);
         CreateButton(panel.rectTransform, "Restart Button", "REINICIAR NIVEL", new Vector2(0f, 24f),
-            new Color32(206, 157, 61, 255), RestartLevel);
+            new Color32(255, 176, 59, 255), RestartLevel);
         CreateButton(panel.rectTransform, "Main Menu Button", "MENÚ PRINCIPAL", new Vector2(0f, -64f),
-            new Color32(65, 135, 163, 255), ReturnToMenu);
+            new Color32(98, 176, 226, 255), ReturnToMenu);
         CreateButton(panel.rectTransform, "Quit Button", "SALIR", new Vector2(0f, -152f),
-            new Color32(126, 108, 161, 255), QuitGame);
+            new Color32(178, 150, 214, 255), QuitGame);
 
         // Store the panel parent; the pause panel is used as the visibility switch for both layers.
         pausePanel = overlay.gameObject;
     }
 
-    private Image CreatePanel(string objectName, Transform parent, Color fill, Color edge)
+    private Image CreatePanel(string objectName, Transform parent, Color fill)
     {
         Image image = CreateImage(objectName, parent, CreateFrameSprite());
         image.type = Image.Type.Sliced;
         image.color = fill;
-        // Give pixel corners a warm tint while keeping the generated dark frame visible.
-        image.color = Color.Lerp(fill, edge, 0.08f);
         return image;
     }
 
@@ -191,7 +191,7 @@ public sealed class Level01HudController : MonoBehaviour
         button.onClick.AddListener(() => onClick?.Invoke());
 
         CreateText(objectName + " Label", image.transform, label, 23,
-            new Color32(255, 250, 220, 255), TextAnchor.MiddleCenter,
+            InkColor, TextAnchor.MiddleCenter,
             Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-20f, -10f));
         return button;
     }
@@ -298,28 +298,40 @@ public sealed class Level01HudController : MonoBehaviour
             : time.ToString(@"mm\:ss");
     }
 
+    /// <summary>Marco redondeado: contorno oscuro y relleno blanco que se tiñe con Image.color.</summary>
     private static Sprite CreateFrameSprite()
     {
-        const int size = 16;
-        const int border = 4;
+        const int size = 48;
+        const float radius = 16f;
+        const float outlineWidth = 5f;
+        const int border = 20;
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        texture.name = "Retro UI Pixel Frame";
-        texture.filterMode = FilterMode.Point;
+        texture.name = "HUD Rounded Frame";
+        texture.filterMode = FilterMode.Bilinear;
         texture.wrapMode = TextureWrapMode.Clamp;
         Color32[] pixels = new Color32[size * size];
-        Color32 outline = new Color32(24, 57, 76, 255);
-        Color32 clear = new Color32(255, 255, 255, 255);
+        Color32 outline = new Color32(74, 46, 32, 255);
+        Color32 fill = new Color32(255, 255, 255, 255);
+        float half = size / 2f;
         for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++)
         {
-            bool edge = x < border || x >= size - border || y < border || y >= size - border;
-            pixels[y * size + x] = edge ? outline : clear;
+            // Distancia con signo al rectángulo redondeado (negativa dentro).
+            float qx = Mathf.Abs(x + 0.5f - half) - (half - radius);
+            float qy = Mathf.Abs(y + 0.5f - half) - (half - radius);
+            float distance = new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude
+                             + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
+            float alpha = Mathf.Clamp01(0.5f - distance);
+            float inner = Mathf.Clamp01(-distance - outlineWidth + 0.5f);
+            Color32 color = Color32.Lerp(outline, fill, inner);
+            color.a = (byte)(alpha * 255f);
+            pixels[y * size + x] = color;
         }
         texture.SetPixels32(pixels);
         texture.Apply(false, true);
         Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f,
             0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
-        sprite.name = "Retro UI Pixel Frame";
+        sprite.name = "HUD Rounded Frame";
         return sprite;
     }
 

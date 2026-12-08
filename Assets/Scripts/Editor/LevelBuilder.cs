@@ -1,0 +1,667 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.Tilemaps;
+
+/// <summary>
+/// Construye la escena de un nivel a partir de un mapa de texto (Assets/Levels/*.txt).
+///
+/// Cada carácter es una celda de 0,5 unidades:
+///   #  seto (pared)          .  suelo
+///   S  inicio (helicóptero)  G  meta
+///   D  señal en rombo (obstáculo)   O  barril (obstáculo)
+/// Las líneas que empiezan por ';' son comentarios.
+///
+/// Las esquinas en escalera se convierten en diagonales con colisión exacta, el contorno
+/// oscuro se dibuja sobre la colisión real (lo que se ve es lo que choca) y la decoración
+/// se reparte automáticamente sobre los setos.
+///
+/// No hace falta ejecutar nada: cada mapa nuevo o modificado se convierte solo en su escena
+/// (Assets/Levels/Level01.txt -> Assets/Scenes/Level01.unity) al abrir Unity o al guardar el mapa.
+/// La huella del mapa ya construido se guarda en su .meta, así que un mapa sin cambios no se
+/// vuelve a construir (tampoco al clonar el repositorio).
+/// </summary>
+[InitializeOnLoad]
+public static class LevelBuilder
+{
+    private const float Cell = 0.5f;
+    private const int PixelsPerUnit = 128;
+
+    internal const string LevelsFolder = "Assets/Levels";
+    private const string ScenesFolder = "Assets/Scenes";
+    private const string ArtFolder = "Assets/Art/Vector";
+    private const string TileFolder = "Assets/Art/Vector/Tiles";
+    private const string PlayerPrefabPath = "Assets/Prefabs/Player.prefab";
+    private const string FontPath = "Assets/Art/Menu/Fonts/Silkscreen-Regular.ttf";
+    private const string LineMaterialPath =
+        "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Unlit-Default.mat";
+
+    private const string FloorChars = ".SGDO";
+
+    private static readonly Color HedgeColor = new Color32(118, 196, 74, 255);
+    private static readonly Color InkColor = new Color32(74, 46, 32, 255);
+
+    private enum Corner { None, NW, NE, SW, SE }
+
+    // ------------------------------------------------------------------ construcción automática
+
+    private static readonly HashSet<string> PendingMaps = new HashSet<string>();
+
+    // Se ejecuta cada vez que Unity carga los scripts (al abrir el proyecto o tras compilar).
+    static LevelBuilder()
+    {
+        EditorApplication.delayCall += QueueOutdatedMaps;
+    }
+
+    private static void QueueOutdatedMaps()
+    {
+        if (!AssetDatabase.IsValidFolder(LevelsFolder))
+            return;
+
+        foreach (string guid in AssetDatabase.FindAssets("t:TextAsset", new[] { LevelsFolder }))
+            QueueIfOutdated(AssetDatabase.GUIDToAssetPath(guid));
+    }
+
+    internal static void QueueIfOutdated(string mapPath)
+    {
+        if (!mapPath.StartsWith(LevelsFolder + "/") || !mapPath.EndsWith(".txt") || !NeedsBuild(mapPath))
+            return;
+
+        if (PendingMaps.Count == 0)
+            EditorApplication.delayCall += BuildPendingMaps;
+        PendingMaps.Add(mapPath);
+    }
+
+    private static void BuildPendingMaps()
+    {
+        // Nunca se construye en modo Play ni mientras Unity importa o compila: se espera.
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorApplication.playModeStateChanged -= RetryAfterPlayMode;
+            EditorApplication.playModeStateChanged += RetryAfterPlayMode;
+            return;
+        }
+
+        if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+        {
+            EditorApplication.delayCall += BuildPendingMaps;
+            return;
+        }
+
+        string[] maps = PendingMaps.ToArray();
+        PendingMaps.Clear();
+        foreach (string map in maps)
+            BuildFromText(map, SceneFor(map));
+    }
+
+    private static void RetryAfterPlayMode(PlayModeStateChange state)
+    {
+        if (state != PlayModeStateChange.EnteredEditMode)
+            return;
+
+        EditorApplication.playModeStateChanged -= RetryAfterPlayMode;
+        BuildPendingMaps();
+    }
+
+    private static string SceneFor(string mapPath) =>
+        $"{ScenesFolder}/{Path.GetFileNameWithoutExtension(mapPath)}.unity";
+
+    private static string MapHash(string mapPath) =>
+        Hash128.Compute(File.ReadAllText(mapPath)).ToString();
+
+    private static bool NeedsBuild(string mapPath)
+    {
+        if (!File.Exists(mapPath))
+            return false;
+
+        AssetImporter importer = AssetImporter.GetAtPath(mapPath);
+        return !File.Exists(SceneFor(mapPath)) || importer == null || importer.userData != MapHash(mapPath);
+    }
+
+    private static void MarkBuilt(string mapPath)
+    {
+        AssetImporter importer = AssetImporter.GetAtPath(mapPath);
+        if (importer == null)
+            return;
+
+        importer.userData = MapHash(mapPath);
+        importer.SaveAndReimport();
+    }
+
+    // ------------------------------------------------------------------ construcción
+
+    public static void BuildFromText(string mapPath, string scenePath)
+    {
+        if (!File.Exists(mapPath))
+        {
+            Debug.LogError($"[LevelBuilder] No existe el mapa {mapPath}");
+            return;
+        }
+
+        // Nunca se pisan cambios sin guardar de la escena del nivel.
+        Scene open = SceneManager.GetSceneByPath(scenePath);
+        if (open.isLoaded && open.isDirty)
+        {
+            Debug.LogWarning($"[LevelBuilder] {scenePath} tiene cambios sin guardar; no se reconstruye. " +
+                             "Guarda o descarta esos cambios y vuelve a guardar el mapa.");
+            return;
+        }
+
+        // Si la escena del nivel es la única abierta se reemplaza en pantalla; si no, el nivel se
+        // construye aparte y se cierra al guardarlo, sin cambiar lo que tengas abierto.
+        bool replaceOpen = open.isLoaded && SceneManager.sceneCount == 1;
+        if (open.isLoaded && !replaceOpen)
+            EditorSceneManager.CloseScene(open, true);
+        Scene previous = SceneManager.GetActiveScene();
+
+        ConfigureArtImporters();
+
+        // La escena se crea ANTES de cargar recursos: NewScene descarga los assets que no usa
+        // ninguna escena y dejaría las baldosas a null (tilemaps vacíos).
+        Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,
+            replaceOpen ? NewSceneMode.Single : NewSceneMode.Additive);
+        SceneManager.SetActiveScene(scene);
+        string summary = null;
+        try
+        {
+            summary = Populate(scene, mapPath);
+            if (summary != null && EditorSceneManager.SaveScene(scene, scenePath))
+            {
+                MarkBuilt(mapPath);
+                Debug.Log($"[LevelBuilder] Nivel construido: {scenePath} ({summary})");
+            }
+        }
+        finally
+        {
+            if (!replaceOpen)
+            {
+                if (previous.IsValid() && previous.isLoaded)
+                    SceneManager.SetActiveScene(previous);
+                EditorSceneManager.CloseScene(scene, true);
+            }
+            else if (summary == null && File.Exists(scenePath))
+            {
+                EditorSceneManager.OpenScene(scenePath);
+            }
+        }
+    }
+
+    /// <summary>Rellena la escena con el nivel. Devuelve un resumen, o null si algo falló.</summary>
+    private static string Populate(Scene scene, string mapPath)
+    {
+        string[] lines = File.ReadAllLines(mapPath)
+            .Where(l => l.Trim().Length > 0 && !l.TrimStart().StartsWith(";"))
+            .Select(l => l.TrimEnd())
+            .ToArray();
+        int rows = lines.Length;
+        int cols = lines.Max(l => l.Length);
+        char At(int col, int row) =>
+            row < 0 || row >= rows || col < 0 || col >= lines[row].Length ? '#' : lines[row][col];
+        bool IsFloor(int col, int row) => FloorChars.IndexOf(At(col, row)) >= 0;
+        Vector3 CellCenter(int col, int row) => new Vector3((col + 0.5f) * Cell, (rows - 1 - row + 0.5f) * Cell, 0f);
+
+        Tile hedge = GetOrCreateTile("Hedge", "Tile_Hedge");
+        Dictionary<Corner, Tile> diagonals = new Dictionary<Corner, Tile>
+        {
+            [Corner.NW] = GetOrCreateTile("Hedge_Diag_NW", "Tile_Hedge_Diag_NW"),
+            [Corner.NE] = GetOrCreateTile("Hedge_Diag_NE", "Tile_Hedge_Diag_NE"),
+            [Corner.SW] = GetOrCreateTile("Hedge_Diag_SW", "Tile_Hedge_Diag_SW"),
+            [Corner.SE] = GetOrCreateTile("Hedge_Diag_SE", "Tile_Hedge_Diag_SE"),
+        };
+        AssetDatabase.SaveAssets();
+        GameObject playerPrefab = BuildPlayerPrefab();
+
+        GameObject levelRoot = new GameObject("Level", typeof(Grid));
+        levelRoot.GetComponent<Grid>().cellSize = new Vector3(Cell, Cell, 0f);
+
+        // Suelo: un único sprite de baldosas repetido. También marca los límites de la cámara.
+        Vector2 levelSize = new Vector2(cols * Cell, rows * Cell);
+        SpriteRenderer floor = PlaceSprite("Floor", "Floor_Tile", levelSize / 2f, -20, levelRoot.transform);
+        floor.drawMode = SpriteDrawMode.Tiled;
+        floor.tileMode = SpriteTileMode.Continuous;
+        floor.size = levelSize;
+
+        // Setos
+        GameObject wallsObject = new GameObject("Walls", typeof(Tilemap), typeof(TilemapRenderer));
+        wallsObject.transform.SetParent(levelRoot.transform, false);
+        wallsObject.GetComponent<TilemapRenderer>().sortingOrder = -10;
+        Tilemap walls = wallsObject.GetComponent<Tilemap>();
+        List<Vector2[]> triangles = new List<Vector2[]>();
+
+        for (int row = 0; row < rows; row++)
+        {
+            for (int col = 0; col < cols; col++)
+            {
+                if (IsFloor(col, row))
+                    continue;
+
+                Vector3Int cell = new Vector3Int(col, rows - 1 - row, 0);
+                Corner corner = DetectCorner(col, row, IsFloor);
+                walls.SetTile(cell, corner == Corner.None ? hedge : diagonals[corner]);
+                if (corner != Corner.None)
+                    triangles.Add(Triangle(walls.CellToLocal(cell), corner));
+            }
+        }
+
+        if (walls.GetUsedTilesCount() == 0)
+        {
+            Debug.LogError("[LevelBuilder] No se pintó ningún seto: revisa los tiles en " + TileFolder);
+            return null;
+        }
+
+        int outlines = BuildWallPhysicsAndOutline(walls, triangles);
+
+        // Objetos del nivel
+        Transform objects = new GameObject("Objects").transform;
+        objects.SetParent(levelRoot.transform, false);
+        GameObject player = null;
+        List<(Vector2 position, float radius)> occupied = new List<(Vector2, float)>();
+
+        for (int row = 0; row < rows; row++)
+        {
+            for (int col = 0; col < cols; col++)
+            {
+                Vector3 position = CellCenter(col, row);
+                Vector3 signOffset = new Vector3(0f, 2.2f, 0f);
+                switch (At(col, row))
+                {
+                    case 'S':
+                        PlaceSprite("Start Pad", "Pad_Start", position, -15, objects);
+                        PlaceSprite("Start Sign", "Sign_Start", position + signOffset, 5, objects);
+                        player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
+                        player.transform.position = position;
+                        occupied.Add((position, 2.2f));
+                        break;
+                    case 'G':
+                        SpriteRenderer goal = PlaceSprite("Goal", "Pad_Goal", position, -15, objects);
+                        BoxCollider2D trigger = goal.gameObject.AddComponent<BoxCollider2D>();
+                        trigger.isTrigger = true;
+                        trigger.size = new Vector2(2.4f, 2.4f);
+                        goal.gameObject.AddComponent<GoalVictory>();
+                        PlaceSprite("Goal Sign", "Sign_Goal", position + signOffset, 5, objects);
+                        occupied.Add((position, 2.2f));
+                        break;
+                    case 'D':
+                        SpriteRenderer diamond = PlaceSprite("Obstacle Diamond", "Obstacle_Diamond", position, 0, objects);
+                        const float r = 0.92f;
+                        diamond.gameObject.AddComponent<PolygonCollider2D>().SetPath(0, new[]
+                        {
+                            new Vector2(0f, r), new Vector2(r, 0f), new Vector2(0f, -r), new Vector2(-r, 0f)
+                        });
+                        occupied.Add((position, 1.1f));
+                        break;
+                    case 'O':
+                        SpriteRenderer barrel = PlaceSprite("Obstacle Barrel", "Obstacle_Barrel", position, 0, objects);
+                        barrel.gameObject.AddComponent<CircleCollider2D>().radius = 0.75f;
+                        occupied.Add((position, 1.1f));
+                        break;
+                }
+            }
+        }
+
+        int decorCount = ScatterDecor(rows, cols, IsFloor, CellCenter, occupied, levelRoot.transform, StableSeed(mapPath));
+
+        if (player == null)
+            Debug.LogWarning($"[LevelBuilder] El mapa {mapPath} no tiene inicio 'S'.");
+
+        CreateCamera(player != null ? player.transform : null, floor);
+        CreateHud();
+
+        return $"{levelSize.x}x{levelSize.y} u, {triangles.Count} diagonales, {outlines} contornos, {decorCount} adornos";
+    }
+
+    private static Corner DetectCorner(int col, int row, System.Func<int, int, bool> isFloor)
+    {
+        bool n = isFloor(col, row - 1), s = isFloor(col, row + 1);
+        bool e = isFloor(col + 1, row), w = isFloor(col - 1, row);
+
+        // Seto con suelo en dos lados contiguos -> diagonal; el seto queda en el lado opuesto.
+        if (e && s && !n && !w && isFloor(col + 1, row + 1)) return Corner.NW;
+        if (w && s && !n && !e && isFloor(col - 1, row + 1)) return Corner.NE;
+        if (e && n && !s && !w && isFloor(col + 1, row - 1)) return Corner.SW;
+        if (w && n && !s && !e && isFloor(col - 1, row - 1)) return Corner.SE;
+        return Corner.None;
+    }
+
+    private static Vector2[] Triangle(Vector2 origin, Corner corner)
+    {
+        Vector2 a = origin + new Vector2(0f, Cell);   // arriba-izquierda
+        Vector2 b = origin + new Vector2(Cell, Cell); // arriba-derecha
+        Vector2 c = origin + new Vector2(Cell, 0f);   // abajo-derecha
+        Vector2 d = origin;                            // abajo-izquierda
+        switch (corner)
+        {
+            case Corner.NW: return new[] { a, b, d };
+            case Corner.NE: return new[] { a, b, c };
+            case Corner.SW: return new[] { a, c, d };
+            default: return new[] { b, c, d };
+        }
+    }
+
+    // ------------------------------------------------------------------ colisión y contorno
+
+    private static int BuildWallPhysicsAndOutline(Tilemap walls, List<Vector2[]> triangles)
+    {
+        GameObject go = walls.gameObject;
+
+        Rigidbody2D body = go.AddComponent<Rigidbody2D>();
+        body.bodyType = RigidbodyType2D.Static;
+
+        TilemapCollider2D tilemapCollider = go.AddComponent<TilemapCollider2D>();
+        tilemapCollider.compositeOperation = Collider2D.CompositeOperation.Merge;
+
+        PolygonCollider2D diagonalCollider = go.AddComponent<PolygonCollider2D>();
+        diagonalCollider.compositeOperation = Collider2D.CompositeOperation.Merge;
+        diagonalCollider.pathCount = triangles.Count;
+        for (int i = 0; i < triangles.Count; i++)
+            diagonalCollider.SetPath(i, triangles[i]);
+
+        CompositeCollider2D composite = go.AddComponent<CompositeCollider2D>();
+        composite.geometryType = CompositeCollider2D.GeometryType.Polygons;
+        composite.generationType = CompositeCollider2D.GenerationType.Synchronous;
+
+        tilemapCollider.ProcessTilemapChanges();
+        composite.GenerateGeometry();
+
+        Transform outlineRoot = new GameObject("Outline").transform;
+        outlineRoot.SetParent(go.transform, false);
+        walls.CompressBounds();
+        Bounds local = walls.localBounds;
+        Material lineMaterial = AssetDatabase.LoadAssetAtPath<Material>(LineMaterialPath);
+        List<Vector2> points = new List<Vector2>();
+        int created = 0;
+
+        for (int i = 0; i < composite.pathCount; i++)
+        {
+            points.Clear();
+            composite.GetPath(i, points);
+            if (points.Count < 3 || IsOuterBorder(points, local))
+                continue;
+
+            CreateOutline(outlineRoot, $"Outline {created}", Simplify(points), lineMaterial);
+            created++;
+        }
+
+        return created;
+    }
+
+    private static bool IsOuterBorder(List<Vector2> points, Bounds local)
+    {
+        const float eps = 0.05f;
+        return Mathf.Abs(points.Min(p => p.x) - local.min.x) < eps && Mathf.Abs(points.Max(p => p.x) - local.max.x) < eps &&
+               Mathf.Abs(points.Min(p => p.y) - local.min.y) < eps && Mathf.Abs(points.Max(p => p.y) - local.max.y) < eps;
+    }
+
+    private static Vector3[] Simplify(List<Vector2> points)
+    {
+        List<Vector3> result = new List<Vector3>();
+        int count = points.Count;
+        for (int i = 0; i < count; i++)
+        {
+            Vector2 d1 = (points[i] - points[(i - 1 + count) % count]).normalized;
+            Vector2 d2 = (points[(i + 1) % count] - points[i]).normalized;
+            if (Mathf.Abs(d1.x * d2.y - d1.y * d2.x) > 0.001f || Vector2.Dot(d1, d2) < 0f)
+                result.Add(points[i]);
+        }
+
+        return result.ToArray();
+    }
+
+    private static void CreateOutline(Transform parent, string name, Vector3[] points, Material material)
+    {
+        GameObject go = new GameObject(name, typeof(LineRenderer));
+        go.transform.SetParent(parent, false);
+        LineRenderer line = go.GetComponent<LineRenderer>();
+        line.useWorldSpace = false;
+        line.loop = true;
+        line.positionCount = points.Length;
+        line.SetPositions(points);
+        line.widthMultiplier = 0.18f;
+        line.numCornerVertices = 4;
+        line.alignment = LineAlignment.TransformZ;
+        line.startColor = InkColor;
+        line.endColor = InkColor;
+        line.sharedMaterial = material;
+        line.sortingOrder = -6;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.receiveShadows = false;
+    }
+
+    // ------------------------------------------------------------------ decoración automática
+
+    private static readonly string[] Flowers = { "Flower_White", "Flower_Pink", "Flower_Blue", "Flower_Orange" };
+
+    /// <summary>Reparte flores y arbustos sobre los setos, más densos junto al camino (lo que ve la cámara).</summary>
+    private static int ScatterDecor(int rows, int cols, System.Func<int, int, bool> isFloor,
+        System.Func<int, int, Vector3> cellCenter, List<(Vector2 position, float radius)> occupied,
+        Transform levelRoot, int seed)
+    {
+        Transform parent = new GameObject("Decor").transform;
+        parent.SetParent(levelRoot, false);
+        System.Random random = new System.Random(seed);
+        const int window = 8; // celdas (4 u)
+
+        float Clearance(int col, int row)
+        {
+            float best = window * Cell;
+            for (int dy = -window; dy <= window; dy++)
+            for (int dx = -window; dx <= window; dx++)
+            {
+                if (!isFloor(col + dx, row + dy)) continue;
+                float d = Mathf.Sqrt(dx * dx + dy * dy) * Cell;
+                if (d < best) best = d;
+            }
+            return best - Cell * 0.5f;
+        }
+
+        List<(int col, int row)> cells = new List<(int, int)>();
+        for (int row = 0; row < rows; row++)
+        for (int col = 0; col < cols; col++)
+            if (!isFloor(col, row)) cells.Add((col, row));
+        for (int i = cells.Count - 1; i > 0; i--)
+        {
+            int j = random.Next(i + 1);
+            (cells[i], cells[j]) = (cells[j], cells[i]);
+        }
+
+        int placed = 0;
+        foreach ((int col, int row) in cells)
+        {
+            float clearance = Clearance(col, row);
+            if (clearance < 0.35f || clearance >= window * Cell - Cell)
+                continue;
+            if (random.NextDouble() > (clearance < 2f ? 0.45 : 0.18))
+                continue;
+
+            bool bush = clearance >= 1f && random.NextDouble() < 0.5;
+            float radius = bush ? 0.55f : 0.22f;
+            if (radius > clearance - 0.05f)
+                continue;
+
+            Vector2 jitter = new Vector2((float)random.NextDouble() - 0.5f, (float)random.NextDouble() - 0.5f) * 0.45f;
+            Vector2 position = (Vector2)cellCenter(col, row) + jitter;
+            if (occupied.Any(o => (o.position - position).sqrMagnitude < (o.radius + radius + 0.08f) * (o.radius + radius + 0.08f)))
+                continue;
+
+            string sprite = bush ? "Bush_Flowers" : Flowers[random.Next(Flowers.Length)];
+            SpriteRenderer renderer = PlaceSprite(bush ? "Bush" : "Flower", sprite, position, -5, parent);
+            renderer.flipX = random.Next(2) == 0;
+            occupied.Add((position, radius));
+            placed++;
+        }
+
+        return placed;
+    }
+
+    private static int StableSeed(string text)
+    {
+        unchecked
+        {
+            int hash = 17;
+            foreach (char c in text)
+                hash = hash * 31 + c;
+            return hash;
+        }
+    }
+
+    // ------------------------------------------------------------------ escena
+
+    private static void CreateCamera(Transform target, SpriteRenderer bounds)
+    {
+        GameObject cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+        cameraObject.tag = "MainCamera";
+        Vector3 start = target != null ? target.position : bounds.transform.position;
+        cameraObject.transform.position = new Vector3(start.x, start.y, -10f);
+
+        Camera cam = cameraObject.GetComponent<Camera>();
+        cam.orthographic = true;
+        cam.orthographicSize = 6f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = HedgeColor;
+
+        Level01CameraBoundsFollow follow = cameraObject.AddComponent<Level01CameraBoundsFollow>();
+        follow.Configure(target, cam, bounds, 0.18f);
+    }
+
+    private static void CreateHud()
+    {
+        GameObject hud = new GameObject("Level01 HUD");
+        Level01HudController controller = hud.AddComponent<Level01HudController>();
+        SerializedObject serialized = new SerializedObject(controller);
+        serialized.FindProperty("pixelFont").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    // ------------------------------------------------------------------ jugador
+
+    private static GameObject BuildPlayerPrefab()
+    {
+        EnsureFolder(Path.GetDirectoryName(PlayerPrefabPath).Replace('\\', '/'));
+
+        GameObject player = new GameObject("Player");
+        player.tag = "Player";
+
+        Rigidbody2D body = player.AddComponent<Rigidbody2D>();
+        body.bodyType = RigidbodyType2D.Dynamic;
+        body.gravityScale = 0f;
+        body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+
+        // Cápsula algo más estrecha que el dibujo: el contorno oscuro no cuenta como choque.
+        CapsuleCollider2D capsule = player.AddComponent<CapsuleCollider2D>();
+        capsule.direction = CapsuleDirection2D.Vertical;
+        capsule.size = new Vector2(0.24f, 1.94f);
+
+        GameObject bodySprite = new GameObject("HelicopterBody", typeof(SpriteRenderer));
+        bodySprite.transform.SetParent(player.transform, false);
+        SpriteRenderer renderer = bodySprite.GetComponent<SpriteRenderer>();
+        renderer.sprite = LoadSprite("Helicopter");
+        renderer.sortingOrder = 10;
+
+        player.AddComponent<PlayerMovement>();
+        HelicopterRotation rotation = player.AddComponent<HelicopterRotation>();
+        player.AddComponent<PlayerCollision>();
+
+        // Mismo sentido de giro que el jugador de la escena anterior (horario).
+        SerializedObject serializedRotation = new SerializedObject(rotation);
+        serializedRotation.FindProperty("rotationSpeed").floatValue = -90f;
+        serializedRotation.ApplyModifiedPropertiesWithoutUndo();
+
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(player, PlayerPrefabPath);
+        Object.DestroyImmediate(player);
+        return prefab;
+    }
+
+    // ------------------------------------------------------------------ recursos
+
+    private static void ConfigureArtImporters()
+    {
+        foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { ArtFolder }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (!(AssetImporter.GetAtPath(path) is TextureImporter importer))
+                continue;
+
+            string file = Path.GetFileName(path);
+            bool fullRect = file.StartsWith("Tile_") || file.StartsWith("Floor_");
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.spritePixelsPerUnit = PixelsPerUnit;
+            importer.mipmapEnabled = false;
+            importer.filterMode = FilterMode.Bilinear;
+            importer.wrapMode = file.StartsWith("Floor_") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.alphaIsTransparency = true;
+
+            TextureImporterSettings settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            settings.spriteMeshType = fullRect ? SpriteMeshType.FullRect : SpriteMeshType.Tight;
+            settings.spriteAlignment = (int)SpriteAlignment.Center;
+            settings.spriteGenerateFallbackPhysicsShape = false;
+            importer.SetTextureSettings(settings);
+            importer.SaveAndReimport();
+        }
+    }
+
+    private static Tile GetOrCreateTile(string tileName, string spriteName)
+    {
+        EnsureFolder(TileFolder);
+        string path = $"{TileFolder}/{tileName}.asset";
+        Tile tile = AssetDatabase.LoadAssetAtPath<Tile>(path);
+        if (tile == null)
+        {
+            tile = ScriptableObject.CreateInstance<Tile>();
+            AssetDatabase.CreateAsset(tile, path);
+        }
+
+        tile.sprite = LoadSprite(spriteName);
+        // Los setos completos chocan como celda entera; las diagonales usan triángulos exactos.
+        tile.colliderType = spriteName == "Tile_Hedge" ? Tile.ColliderType.Grid : Tile.ColliderType.None;
+        tile.color = Color.white;
+        EditorUtility.SetDirty(tile);
+        return tile;
+    }
+
+    private static Sprite LoadSprite(string name)
+    {
+        Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtFolder}/{name}.png");
+        if (sprite == null)
+            Debug.LogError($"[LevelBuilder] Falta el sprite {ArtFolder}/{name}.png (ejecuta Tools/generate_vector_art.py)");
+        return sprite;
+    }
+
+    private static SpriteRenderer PlaceSprite(string name, string spriteName, Vector3 position, int order, Transform parent)
+    {
+        GameObject go = new GameObject(name, typeof(SpriteRenderer));
+        go.transform.SetParent(parent, false);
+        go.transform.position = position;
+        SpriteRenderer renderer = go.GetComponent<SpriteRenderer>();
+        renderer.sprite = LoadSprite(spriteName);
+        renderer.sortingOrder = order;
+        return renderer;
+    }
+
+    private static void EnsureFolder(string path)
+    {
+        if (AssetDatabase.IsValidFolder(path))
+            return;
+
+        string parent = Path.GetDirectoryName(path).Replace('\\', '/');
+        EnsureFolder(parent);
+        AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
+    }
+}
+
+/// <summary>Avisa al constructor cuando Unity importa un mapa nuevo o modificado de Assets/Levels.</summary>
+internal sealed class LevelMapImportWatcher : AssetPostprocessor
+{
+    private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
+    {
+        foreach (string path in imported.Concat(moved))
+            LevelBuilder.QueueIfOutdated(path);
+    }
+}
