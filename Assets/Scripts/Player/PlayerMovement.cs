@@ -28,17 +28,18 @@ public class PlayerMovement : MonoBehaviour
         if (Keyboard.current == null)
             return;
 
+        // Se suman las direcciones: si se pulsan teclas opuestas a la vez, se anulan.
         if (Keyboard.current.wKey.isPressed || Keyboard.current.upArrowKey.isPressed)
-            movementInput.y = 1;
+            movementInput.y += 1;
 
         if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed)
-            movementInput.y = -1;
+            movementInput.y -= 1;
 
         if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed)
-            movementInput.x = -1;
+            movementInput.x -= 1;
 
         if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed)
-            movementInput.x = 1;
+            movementInput.x += 1;
 
         movementInput = movementInput.normalized;
     }

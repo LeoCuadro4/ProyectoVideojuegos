@@ -23,6 +23,7 @@ public class PlayerCollision : MonoBehaviour
 
     private Color originalColor;
     private bool isColliding;
+    private Coroutine reverseRotationRoutine;
 
     private void Awake()
     {
@@ -73,7 +74,10 @@ public class PlayerCollision : MonoBehaviour
         if (spriteRenderer != null)
             spriteRenderer.color = hitColor;
 
-        helicopterRotation.SetReverseRotation(true);
+        // Si un giro invertido anterior sigue activo, se reinicia con la duración completa.
+        if (reverseRotationRoutine != null)
+            StopCoroutine(reverseRotationRoutine);
+        reverseRotationRoutine = StartCoroutine(ReverseRotationFor(reverseRotationDuration));
 
         Vector2 startPosition = rb.position;
         Vector2 targetPosition = startPosition + direction * knockbackDistance;
@@ -95,8 +99,6 @@ public class PlayerCollision : MonoBehaviour
             yield return new WaitForFixedUpdate();
         }
 
-        helicopterRotation.SetReverseRotation(false);
-
         float remainingColorTime =
             Mathf.Max(0f, hitColorDuration - knockbackDuration);
 
@@ -107,6 +109,14 @@ public class PlayerCollision : MonoBehaviour
 
         playerMovement.SetCanMove(true);
         isColliding = false;
+    }
+
+    private IEnumerator ReverseRotationFor(float duration)
+    {
+        helicopterRotation.SetReverseRotation(true);
+        yield return new WaitForSeconds(duration);
+        helicopterRotation.SetReverseRotation(false);
+        reverseRotationRoutine = null;
     }
 }
 
