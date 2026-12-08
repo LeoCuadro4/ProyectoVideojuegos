@@ -8,12 +8,27 @@ public sealed class Level01CameraBoundsFollow : MonoBehaviour
     [SerializeField] private SpriteRenderer levelBounds;
     [SerializeField, Min(0.01f)] private float smoothTime = 0.18f;
 
+    [Header("Zoom")]
+    [Tooltip("Mitad de la altura visible en unidades. Más pequeño = cámara más cerca.")]
+    [SerializeField, Min(1f)] private float orthographicSize = 6f;
+
+    [Header("Anticipación")]
+    [Tooltip("Cuánto se adelanta la cámara hacia donde se mueve el helicóptero. 0 = desactivado.")]
+    [SerializeField, Min(0f)] private float lookAheadDistance = 2f;
+    [SerializeField, Min(0.01f)] private float lookAheadSmoothTime = 0.4f;
+    [Tooltip("Velocidad mínima (unidades/s) para considerar que el helicóptero se está moviendo.")]
+    [SerializeField, Min(0f)] private float lookAheadMinSpeed = 0.5f;
+
     private Vector3 velocity;
     private float fixedZ;
+    private Vector3 lookAhead;
+    private Vector3 lookAheadVelocity;
+    private Vector3 lastTargetPosition;
 
     private void Awake()
     {
         if (levelCamera == null) levelCamera = GetComponent<Camera>();
+        if (levelCamera != null) levelCamera.orthographicSize = orthographicSize;
         fixedZ = transform.position.z;
         SnapToTarget();
     }
@@ -50,6 +65,9 @@ public sealed class Level01CameraBoundsFollow : MonoBehaviour
     {
         if (target == null) return;
         velocity = Vector3.zero;
+        lookAhead = Vector3.zero;
+        lookAheadVelocity = Vector3.zero;
+        lastTargetPosition = target.position;
         transform.position = GetBoundedTargetPosition(target.position);
     }
 
@@ -57,7 +75,8 @@ public sealed class Level01CameraBoundsFollow : MonoBehaviour
     {
         if (target == null) return;
 
-        Vector3 desired = GetBoundedTargetPosition(target.position);
+        UpdateLookAhead(deltaTime);
+        Vector3 desired = GetBoundedTargetPosition(target.position + lookAhead);
         Vector3 next = Vector3.SmoothDamp(
             transform.position,
             desired,
@@ -67,6 +86,22 @@ public sealed class Level01CameraBoundsFollow : MonoBehaviour
             Mathf.Max(0f, deltaTime));
         next.z = fixedZ;
         transform.position = next;
+    }
+
+    private void UpdateLookAhead(float deltaTime)
+    {
+        // En pausa (timeScale = 0) deltaTime es 0: la anticipación se queda como está.
+        if (deltaTime <= 0f) return;
+
+        Vector3 delta = target.position - lastTargetPosition;
+        lastTargetPosition = target.position;
+        delta.z = 0f;
+
+        bool isMoving = delta.magnitude / deltaTime >= lookAheadMinSpeed;
+        Vector3 desiredLookAhead = isMoving ? delta.normalized * lookAheadDistance : Vector3.zero;
+
+        lookAhead = Vector3.SmoothDamp(lookAhead, desiredLookAhead, ref lookAheadVelocity,
+            lookAheadSmoothTime, Mathf.Infinity, deltaTime);
     }
 
     private static float ClampAxis(float value, float min, float max, float halfView)
