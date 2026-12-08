@@ -9,7 +9,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Builds and controls Kururin Paradise's original pixel-art menu.
+/// Builds and controls the Heli Express menu in the same cartoon style as the levels
+/// (hedge garden, cream panels, dark brown outlines).
 /// Visual textures are generated at runtime, so the menu needs no imported art pack.
 /// </summary>
 [DisallowMultipleComponent]
@@ -22,6 +23,18 @@ public sealed class MainMenuController : MonoBehaviour
     private const int ReferenceHeight = 900;
     private const string MusicVolumeKey = "Kururin.Menu.MusicVolume";
     private const string SfxVolumeKey = "Kururin.Menu.SfxVolume";
+
+    // Misma paleta que los niveles (Tools/generate_vector_art.py).
+    private static readonly Color32 Ink = new Color32(74, 46, 32, 255);
+    private static readonly Color32 Cream = new Color32(255, 242, 214, 255);
+    private static readonly Color32 CreamLight = new Color32(255, 250, 236, 255);
+    private static readonly Color32 Muted = new Color32(150, 112, 80, 255);
+    private static readonly Color32 Green = new Color32(118, 196, 74, 255);
+    private static readonly Color32 Orange = new Color32(255, 176, 59, 255);
+    private static readonly Color32 Blue = new Color32(98, 176, 226, 255);
+    private static readonly Color32 Lilac = new Color32(178, 150, 214, 255);
+    private static readonly Color32 Red = new Color32(236, 98, 82, 255);
+    private static readonly Color32 Locked = new Color32(204, 198, 186, 255);
 
     private readonly List<ButtonVisual> buttonVisuals = new List<ButtonVisual>();
     private readonly List<FloatingDecor> floatingDecorations = new List<FloatingDecor>();
@@ -143,9 +156,9 @@ public sealed class MainMenuController : MonoBehaviour
 
     private void BuildBackground()
     {
-        Sprite backgroundSprite = CreatePixelLandscape();
+        Sprite backgroundSprite = CreateGardenBackground();
         Image background = CreateImage(
-            "Pixel Paradise",
+            "Hedge Garden",
             canvas.transform,
             backgroundSprite,
             Color.white,
@@ -189,43 +202,41 @@ public sealed class MainMenuController : MonoBehaviour
 
     private void BuildMainPage(RectTransform page)
     {
-        CreatePanel("Title Banner", page, new Vector2(0f, 323f), new Vector2(805f, 142f),
-            new Color32(248, 226, 157, 255), new Color32(255, 246, 205, 255));
+        CreatePanel("Title Banner", page, new Vector2(0f, 323f), new Vector2(805f, 142f), Cream, CreamLight);
 
-        CreateText("Title Shadow Kururin", page, "KURURIN", new Vector2(4f, 353f), new Vector2(790f, 76f),
-            70f, new Color32(20, 71, 94, 255), TextAnchor.MiddleCenter, true);
-        CreateText("Title Kururin", page, "KURURIN", new Vector2(0f, 359f), new Vector2(790f, 76f),
-            70f, new Color32(255, 250, 220, 255), TextAnchor.MiddleCenter, true);
-        CreateText("Title Shadow Paradise", page, "PARADISE", new Vector2(4f, 309f), new Vector2(790f, 48f),
-            38f, new Color32(20, 71, 94, 255), TextAnchor.MiddleCenter, true);
-        CreateText("Title Paradise", page, "PARADISE", new Vector2(0f, 315f), new Vector2(790f, 48f),
-            38f, new Color32(238, 112, 75, 255), TextAnchor.MiddleCenter, true);
+        // Sombra desplazada + texto con contorno: rótulo de dibujos animados.
+        CreateText("Title Shadow", page, "HELI EXPRESS", new Vector2(5f, 344f), new Vector2(790f, 80f),
+            66f, Ink, TextAnchor.MiddleCenter, false);
+        CreateText("Title", page, "HELI EXPRESS", new Vector2(0f, 350f), new Vector2(790f, 80f),
+            66f, Orange, TextAnchor.MiddleCenter, true);
+        CreateText("Title Subtitle", page, "MENSAJERÍA ENTRE LABERINTOS", new Vector2(0f, 293f), new Vector2(790f, 40f),
+            22f, Muted, TextAnchor.MiddleCenter, false);
 
-        CreatePanel("Arcade Badge", page, new Vector2(602f, 391f), new Vector2(224f, 46f),
-            new Color32(25, 106, 119, 255), new Color32(104, 196, 163, 255));
+        CreatePanel("Arcade Badge", page, new Vector2(602f, 391f), new Vector2(224f, 46f), Blue,
+            Color32.Lerp(Blue, CreamLight, 0.3f));
         CreateText("Arcade Badge Text", page, "2D ARCADE", new Vector2(602f, 391f), new Vector2(215f, 36f),
-            20f, new Color32(255, 244, 189, 255), TextAnchor.MiddleCenter, true);
+            20f, Ink, TextAnchor.MiddleCenter, true);
 
         BuildHelicopter(page);
 
         CreatePanel("Main Button Backplate", page, new Vector2(347f, -22f), new Vector2(462f, 505f),
-            new Color32(24, 75, 92, 224), new Color32(78, 158, 151, 255));
+            new Color32(255, 242, 214, 235), new Color32(255, 250, 236, 235));
 
         Button play = CreateButton(page, "Play Button", "JUGAR", ">", new Vector2(347f, 151f),
-            new Vector2(408f, 70f), new Color32(54, 153, 122, 255), LoadLevel01);
+            new Vector2(408f, 70f), Green, LoadLevel01);
         CreateButton(page, "Select Level Button", "SELECCIONAR NIVEL", "1", new Vector2(347f, 63f),
-            new Vector2(408f, 70f), new Color32(206, 157, 61, 255), () => ShowPage(levelPage, FirstSelectable(levelPage)));
+            new Vector2(408f, 70f), Orange, () => ShowPage(levelPage, FirstSelectable(levelPage)));
         CreateButton(page, "Options Button", "OPCIONES", "+", new Vector2(347f, -25f),
-            new Vector2(408f, 70f), new Color32(65, 135, 163, 255), () => ShowPage(optionsPage, FirstSelectable(optionsPage)));
+            new Vector2(408f, 70f), Blue, () => ShowPage(optionsPage, FirstSelectable(optionsPage)));
         CreateButton(page, "Credits Button", "CRÉDITOS", "*", new Vector2(347f, -113f),
-            new Vector2(408f, 70f), new Color32(126, 108, 161, 255), () => ShowPage(creditsPage, FirstSelectable(creditsPage)));
+            new Vector2(408f, 70f), Lilac, () => ShowPage(creditsPage, FirstSelectable(creditsPage)));
         CreateButton(page, "Exit Button", "SALIR", "X", new Vector2(347f, -201f),
-            new Vector2(408f, 70f), new Color32(197, 94, 77, 255), ExitGame);
+            new Vector2(408f, 70f), Red, ExitGame);
 
         CreateText("Main Tagline", page, "VUELA, GIRA Y LLEGA A LA META", new Vector2(-356f, -376f),
-            new Vector2(620f, 38f), 18f, new Color32(252, 246, 200, 255), TextAnchor.MiddleCenter, true);
+            new Vector2(620f, 38f), 18f, CreamLight, TextAnchor.MiddleCenter, true);
         CreateText("Main Footer", page, "UN PEQUEÑO VIAJE DE GRANDES VUELOS", new Vector2(0f, -420f),
-            new Vector2(680f, 30f), 14f, new Color32(24, 80, 71, 255), TextAnchor.MiddleCenter, false);
+            new Vector2(680f, 30f), 14f, CreamLight, TextAnchor.MiddleCenter, true);
 
         EventSystem.current?.SetSelectedGameObject(play.gameObject);
     }
@@ -233,36 +244,33 @@ public sealed class MainMenuController : MonoBehaviour
     private void BuildHelicopter(RectTransform page)
     {
         Image shadow = CreateImage("Helicopter Ground Shadow", page, CreateCircleSprite(16),
-            new Color(0.08f, 0.28f, 0.24f, 0.28f), new Vector2(-349f, -144f), new Vector2(244f, 40f));
+            new Color(0.2f, 0.36f, 0.12f, 0.3f), new Vector2(-335f, -12f), new Vector2(210f, 210f));
         shadow.raycastTarget = false;
 
-        helicopterRoot = CreateRect("Kururin Helicopter", page, new Vector2(-347f, 25f), new Vector2(290f, 265f));
+        helicopterRoot = CreateRect("Heli Express Helicopter", page, new Vector2(-347f, 25f), new Vector2(380f, 380f));
         helicopterBaseY = 25f;
-        Image body = CreateImage("Helicopter Body Pixel Art", helicopterRoot, CreateHelicopterSprite(),
-            Color.white, Vector2.zero, new Vector2(226f, 226f));
-        body.preserveAspect = true;
-        body.raycastTarget = false;
 
-        rotorRoot = CreateRect("Spinning Rotor", helicopterRoot, new Vector2(0f, 84f), new Vector2(284f, 42f));
-        Image rotor = CreateImage("Rotor Blades", rotorRoot, CreateRotorSprite(), Color.white, Vector2.zero,
-            new Vector2(284f, 38f));
-        rotor.preserveAspect = true;
-        rotor.raycastTarget = false;
+        // Igual que en el juego: toda la barra gira alrededor de la cabina.
+        rotorRoot = CreateRect("Spinning Helicopter", helicopterRoot, Vector2.zero, new Vector2(364f, 78f));
+        Image bar = CreateImage("Helicopter Bar", rotorRoot, CreateHelicopterBarSprite(), Color.white, Vector2.zero,
+            new Vector2(364f, 78f));
+        bar.preserveAspect = true;
+        bar.raycastTarget = false;
 
         CreatePanel("Helicopter Name Tag", page, new Vector2(-347f, -186f), new Vector2(278f, 54f),
-            new Color32(35, 127, 127, 255), new Color32(125, 210, 159, 255));
-        CreateText("Helicopter Name", page, "KURURIN", new Vector2(-347f, -186f), new Vector2(266f, 44f),
-            22f, new Color32(255, 247, 210, 255), TextAnchor.MiddleCenter, true);
+            Cream, CreamLight);
+        CreateText("Helicopter Name", page, "MENSAJERO", new Vector2(-347f, -186f), new Vector2(266f, 44f),
+            22f, Ink, TextAnchor.MiddleCenter, true);
     }
 
     private void BuildLevelPage(RectTransform page)
     {
         BuildPageHeader(page, "SELECCIONAR NIVEL", "UNA RUTA NUEVA TE ESPERA");
         CreatePanel("Level Card Backplate", page, new Vector2(0f, 12f), new Vector2(1030f, 386f),
-            new Color32(28, 82, 94, 226), new Color32(81, 166, 157, 255));
+            new Color32(255, 242, 214, 235), new Color32(255, 250, 236, 235));
 
         Button levelOne = CreateButton(page, "Level 1 Button", "NIVEL 01\nJUGAR", "1",
-            new Vector2(-330f, 92f), new Vector2(286f, 138f), new Color32(68, 158, 111, 255), LoadLevel01);
+            new Vector2(-330f, 92f), new Vector2(286f, 138f), Green, LoadLevel01);
         SetButtonFontSize(levelOne, 23f);
 
         CreateLockedLevel(page, 2, new Vector2(0f, 92f));
@@ -272,7 +280,7 @@ public sealed class MainMenuController : MonoBehaviour
         CreateLockedLevel(page, 6, new Vector2(330f, -87f));
 
         Button back = CreateButton(page, "Levels Back Button", "VOLVER", "<", new Vector2(0f, -329f),
-            new Vector2(260f, 62f), new Color32(65, 135, 163, 255), () => ShowPage(mainPage, FirstSelectable(mainPage)));
+            new Vector2(260f, 62f), Blue, () => ShowPage(mainPage, FirstSelectable(mainPage)));
         SetButtonFontSize(back, 20f);
         EventSystem.current?.SetSelectedGameObject(levelOne.gameObject);
     }
@@ -280,36 +288,34 @@ public sealed class MainMenuController : MonoBehaviour
     private void CreateLockedLevel(RectTransform page, int level, Vector2 position)
     {
         Button locked = CreateButton(page, "Locked Level " + level, "NIVEL " + level.ToString("00") + "\nBLOQUEADO", "-",
-            position, new Vector2(286f, 138f), new Color32(92, 118, 122, 255), null);
+            position, new Vector2(286f, 138f), Locked, null);
         locked.interactable = false;
-        foreach (ButtonVisual visual in buttonVisuals)
-        {
-            if (visual.button == locked)
-            {
-                visual.image.color = new Color(0.76f, 0.82f, 0.78f, 0.88f);
-                break;
-            }
-        }
         SetButtonFontSize(locked, 19f);
-        Text label = locked.GetComponentInChildren<Text>();
-        if (label != null)
-            label.color = new Color32(211, 220, 200, 255);
+        foreach (Text label in locked.GetComponentsInChildren<Text>())
+        {
+            label.color = Muted;
+            if (label.text == "-")
+                label.text = string.Empty; // el candado ocupa el sitio del icono
+        }
+
+        Image padlock = CreateImage("Padlock", locked.transform, CreatePadlockSprite(), Color.white,
+            new Vector2(-286f * 0.39f, 0f), new Vector2(34f, 42f));
+        padlock.preserveAspect = true;
     }
 
     private void BuildOptionsPage(RectTransform page)
     {
         BuildPageHeader(page, "OPCIONES", "AJUSTA EL SONIDO A TU GUSTO");
-        CreatePanel("Options Panel", page, new Vector2(0f, 14f), new Vector2(930f, 398f),
-            new Color32(29, 83, 97, 238), new Color32(107, 190, 164, 255));
+        CreatePanel("Options Panel", page, new Vector2(0f, 14f), new Vector2(930f, 398f), Cream, CreamLight);
 
         CreateText("Music Volume Label", page, "VOLUMEN DE MÚSICA", new Vector2(-250f, 99f),
-            new Vector2(410f, 44f), 22f, new Color32(255, 241, 190, 255), TextAnchor.MiddleCenter, true);
+            new Vector2(410f, 44f), 22f, Ink, TextAnchor.MiddleCenter, true);
         Slider musicSlider = CreateVolumeSlider(page, "Music Volume Slider", new Vector2(142f, 97f),
             musicVolume, SetMusicVolume, out Text musicValue);
         musicValue.text = Percent(musicVolume);
 
         CreateText("Sfx Volume Label", page, "EFECTOS DE SONIDO", new Vector2(-250f, -39f),
-            new Vector2(410f, 44f), 22f, new Color32(255, 241, 190, 255), TextAnchor.MiddleCenter, true);
+            new Vector2(410f, 44f), 22f, Ink, TextAnchor.MiddleCenter, true);
         Slider sfxSlider = CreateVolumeSlider(page, "Sfx Volume Slider", new Vector2(142f, -41f),
             sfxVolume, SetSfxVolume, out Text sfxValue);
         sfxValue.text = Percent(sfxVolume);
@@ -318,9 +324,9 @@ public sealed class MainMenuController : MonoBehaviour
         sfxSlider.onValueChanged.AddListener(value => sfxValue.text = Percent(value));
 
         CreateText("Options Hint", page, "LOS CAMBIOS SE GUARDAN AUTOMÁTICAMENTE", new Vector2(0f, -146f),
-            new Vector2(680f, 32f), 15f, new Color32(181, 221, 193, 255), TextAnchor.MiddleCenter, false);
+            new Vector2(680f, 32f), 15f, Muted, TextAnchor.MiddleCenter, false);
         Button back = CreateButton(page, "Options Back Button", "VOLVER AL MENÚ", "<", new Vector2(0f, -328f),
-            new Vector2(316f, 62f), new Color32(65, 135, 163, 255), () => ShowPage(mainPage, FirstSelectable(mainPage)));
+            new Vector2(316f, 62f), Blue, () => ShowPage(mainPage, FirstSelectable(mainPage)));
         SetButtonFontSize(back, 19f);
         EventSystem.current?.SetSelectedGameObject(musicSlider.gameObject);
     }
@@ -328,39 +334,37 @@ public sealed class MainMenuController : MonoBehaviour
     private void BuildCreditsPage(RectTransform page)
     {
         BuildPageHeader(page, "CRÉDITOS", "HECHO CON CARIÑO Y MUCHAS ASPAS");
-        CreatePanel("Credits Panel", page, new Vector2(0f, 9f), new Vector2(980f, 430f),
-            new Color32(29, 83, 97, 238), new Color32(107, 190, 164, 255));
+        CreatePanel("Credits Panel", page, new Vector2(0f, 9f), new Vector2(980f, 430f), Cream, CreamLight);
 
-        CreateText("Project Credits Title", page, "KURURIN PARADISE · RECREACIÓN 2D", new Vector2(0f, 148f),
-            new Vector2(830f, 42f), 25f, new Color32(255, 231, 145, 255), TextAnchor.MiddleCenter, true);
+        CreateText("Project Credits Title", page, "HELI EXPRESS · JUEGO 2D", new Vector2(0f, 148f),
+            new Vector2(830f, 42f), 25f, Orange, TextAnchor.MiddleCenter, true);
         CreateText("Santiago Credit", page, "SANTIAGO", new Vector2(-275f, 62f), new Vector2(340f, 38f),
-            23f, new Color32(255, 245, 207, 255), TextAnchor.MiddleCenter, true);
+            23f, Ink, TextAnchor.MiddleCenter, true);
         CreateText("Santiago Role", page, "DISEÑO DEL LABERINTO Y META", new Vector2(-275f, 20f),
-            new Vector2(430f, 36f), 15f, new Color32(184, 225, 201, 255), TextAnchor.MiddleCenter, false);
+            new Vector2(430f, 36f), 15f, Muted, TextAnchor.MiddleCenter, false);
         CreateText("Leonardo Credit", page, "LEONARDO", new Vector2(275f, 62f), new Vector2(340f, 38f),
-            23f, new Color32(255, 245, 207, 255), TextAnchor.MiddleCenter, true);
+            23f, Ink, TextAnchor.MiddleCenter, true);
         CreateText("Leonardo Role", page, "HELICÓPTERO, MOVIMIENTO Y COLISIONES", new Vector2(275f, 20f),
-            new Vector2(480f, 36f), 14f, new Color32(184, 225, 201, 255), TextAnchor.MiddleCenter, false);
+            new Vector2(480f, 36f), 14f, Muted, TextAnchor.MiddleCenter, false);
 
         CreateText("Project Info", page, "UNITY 6 · UNIVERSAL 2D\nPROYECTO UNIVERSITARIO", new Vector2(0f, -76f),
-            new Vector2(740f, 82f), 18f, new Color32(255, 245, 207, 255), TextAnchor.MiddleCenter, true);
-        CreateText("Original Art Note", page, "ARTE Y CÓDIGO PROPIOS PARA ESTA RECREACIÓN", new Vector2(0f, -147f),
-            new Vector2(760f, 32f), 14f, new Color32(184, 225, 201, 255), TextAnchor.MiddleCenter, false);
+            new Vector2(740f, 82f), 18f, Ink, TextAnchor.MiddleCenter, true);
+        CreateText("Original Art Note", page, "INSPIRADO EN LOS JUEGOS DE LABERINTOS GIRATORIOS", new Vector2(0f, -147f),
+            new Vector2(760f, 32f), 14f, Muted, TextAnchor.MiddleCenter, false);
 
         Button back = CreateButton(page, "Credits Back Button", "VOLVER AL MENÚ", "<", new Vector2(0f, -329f),
-            new Vector2(316f, 62f), new Color32(65, 135, 163, 255), () => ShowPage(mainPage, FirstSelectable(mainPage)));
+            new Vector2(316f, 62f), Blue, () => ShowPage(mainPage, FirstSelectable(mainPage)));
         SetButtonFontSize(back, 19f);
         EventSystem.current?.SetSelectedGameObject(back.gameObject);
     }
 
     private void BuildPageHeader(RectTransform page, string title, string subtitle)
     {
-        CreatePanel(title + " Header Panel", page, new Vector2(0f, 304f), new Vector2(790f, 116f),
-            new Color32(248, 226, 157, 255), new Color32(255, 246, 205, 255));
+        CreatePanel(title + " Header Panel", page, new Vector2(0f, 304f), new Vector2(790f, 116f), Cream, CreamLight);
         CreateText(title + " Header", page, title, new Vector2(0f, 322f), new Vector2(760f, 56f),
-            34f, new Color32(25, 91, 105, 255), TextAnchor.MiddleCenter, true);
+            34f, Ink, TextAnchor.MiddleCenter, true);
         CreateText(title + " Subtitle", page, subtitle, new Vector2(0f, 276f), new Vector2(760f, 34f),
-            15f, new Color32(184, 100, 62, 255), TextAnchor.MiddleCenter, false);
+            15f, Muted, TextAnchor.MiddleCenter, false);
     }
 
     private Slider CreateVolumeSlider(RectTransform parent, string name, Vector2 position, float value,
@@ -368,7 +372,7 @@ public sealed class MainMenuController : MonoBehaviour
     {
         RectTransform sliderRoot = CreateRect(name, parent, position, new Vector2(438f, 44f));
         Image track = sliderRoot.gameObject.AddComponent<Image>();
-        track.sprite = CreatePanelSprite(new Color32(29, 74, 91, 255), new Color32(86, 143, 141, 255));
+        track.sprite = CreatePanelSprite(CreamLight, CreamLight);
         track.type = Image.Type.Sliced;
         track.raycastTarget = true;
 
@@ -383,12 +387,12 @@ public sealed class MainMenuController : MonoBehaviour
         fillRect.offsetMin = Vector2.zero;
         fillRect.offsetMax = Vector2.zero;
         Image fill = fillRect.gameObject.AddComponent<Image>();
-        fill.color = new Color32(255, 207, 91, 255);
+        fill.color = Green;
         fill.raycastTarget = false;
 
         RectTransform handleRect = CreateRect("Handle", sliderRoot, Vector2.zero, new Vector2(34f, 38f));
         Image handle = handleRect.gameObject.AddComponent<Image>();
-        handle.sprite = CreatePanelSprite(new Color32(245, 117, 77, 255), new Color32(255, 216, 125, 255));
+        handle.sprite = CreatePanelSprite(Orange, Color32.Lerp(Orange, CreamLight, 0.3f));
         handle.type = Image.Type.Sliced;
 
         Slider slider = sliderRoot.gameObject.AddComponent<Slider>();
@@ -403,7 +407,7 @@ public sealed class MainMenuController : MonoBehaviour
         slider.onValueChanged.AddListener(valueChanged => onChanged(valueChanged));
 
         GameObject valueObject = CreateTextObject(name + " Value", parent, new Vector2(390f, position.y),
-            new Vector2(96f, 42f), 19f, new Color32(255, 245, 211, 255), TextAnchor.MiddleCenter, true);
+            new Vector2(96f, 42f), 19f, Ink, TextAnchor.MiddleCenter, true);
         valueText = valueObject.GetComponent<Text>();
         valueText.text = Percent(value);
         return slider;
@@ -413,7 +417,7 @@ public sealed class MainMenuController : MonoBehaviour
     {
         toastRoot = CreateRect("Menu Toast", canvas.transform, new Vector2(0f, -352f), new Vector2(610f, 52f));
         Image image = toastRoot.gameObject.AddComponent<Image>();
-        image.sprite = CreatePanelSprite(new Color32(27, 74, 91, 247), new Color32(126, 199, 166, 255));
+        image.sprite = CreatePanelSprite(Cream, CreamLight);
         image.type = Image.Type.Sliced;
         image.raycastTarget = false;
         toastGroup = toastRoot.gameObject.AddComponent<CanvasGroup>();
@@ -421,7 +425,7 @@ public sealed class MainMenuController : MonoBehaviour
         toastGroup.interactable = false;
         toastGroup.blocksRaycasts = false;
         toastText = CreateText("Toast Text", toastRoot, string.Empty, Vector2.zero, new Vector2(580f, 42f),
-            15f, new Color32(255, 245, 207, 255), TextAnchor.MiddleCenter, true);
+            15f, Ink, TextAnchor.MiddleCenter, true);
         toastRoot.gameObject.SetActive(false);
     }
 
@@ -596,9 +600,8 @@ public sealed class MainMenuController : MonoBehaviour
         Vector2 position = helicopterRoot.anchoredPosition;
         position.y = helicopterBaseY + Mathf.Sin(time * 1.75f) * 9f;
         helicopterRoot.anchoredPosition = position;
-        helicopterRoot.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(time * 1.15f) * 2.2f);
         if (rotorRoot != null)
-            rotorRoot.Rotate(0f, 0f, -840f * Time.unscaledDeltaTime);
+            rotorRoot.Rotate(0f, 0f, -60f * Time.unscaledDeltaTime);
     }
 
     private void AnimateDecorations()
@@ -664,7 +667,7 @@ public sealed class MainMenuController : MonoBehaviour
     {
         RectTransform root = CreateRect(name, parent, position, size);
         Image background = root.gameObject.AddComponent<Image>();
-        background.sprite = CreatePanelSprite(fillColor, Color32.Lerp(fillColor, new Color32(255, 235, 157, 255), 0.45f));
+        background.sprite = CreatePanelSprite(fillColor, Color32.Lerp(fillColor, CreamLight, 0.3f));
         background.type = Image.Type.Sliced;
 
         Button button = root.gameObject.AddComponent<Button>();
@@ -681,9 +684,9 @@ public sealed class MainMenuController : MonoBehaviour
             });
 
         CreateText("Button Icon " + icon, root, icon, new Vector2(-size.x * 0.39f, 0f),
-            new Vector2(46f, size.y - 10f), 27f, new Color32(255, 246, 205, 255), TextAnchor.MiddleCenter, true);
+            new Vector2(46f, size.y - 10f), 27f, Ink, TextAnchor.MiddleCenter, true);
         Text text = CreateText("Button Label " + label, root, label, new Vector2(17f, 0f),
-            new Vector2(size.x - 100f, size.y - 10f), 22f, new Color32(255, 250, 225, 255),
+            new Vector2(size.x - 100f, size.y - 10f), 22f, Ink,
             TextAnchor.MiddleCenter, true);
         text.resizeTextForBestFit = true;
         text.resizeTextMinSize = 14;
@@ -749,11 +752,13 @@ public sealed class MainMenuController : MonoBehaviour
         text.horizontalOverflow = HorizontalWrapMode.Overflow;
         text.verticalOverflow = VerticalWrapMode.Overflow;
         text.raycastTarget = false;
-        if (shadow)
+        // Los textos claros llevan contorno oscuro, como los carteles del nivel.
+        // Los textos oscuros ya contrastan sobre los paneles crema y no lo necesitan.
+        if (shadow && color.grayscale > 0.55f)
         {
-            Shadow component = go.AddComponent<Shadow>();
-            component.effectColor = new Color(0.035f, 0.16f, 0.2f, 0.74f);
-            component.effectDistance = new Vector2(2f, -3f);
+            Outline component = go.AddComponent<Outline>();
+            component.effectColor = Ink;
+            component.effectDistance = new Vector2(2.5f, -2.5f);
             component.useGraphicAlpha = true;
         }
         return go;
@@ -796,7 +801,8 @@ public sealed class MainMenuController : MonoBehaviour
     private void CreateCloud(string name, Vector2 position, float scale, Sprite circle, float alpha)
     {
         RectTransform cloud = CreateRect(name, canvas.transform, position, new Vector2(156f, 66f) * scale);
-        Color color = new Color(1f, 0.97f, 0.8f, alpha);
+        // Nubes vistas desde arriba: manchas crema translúcidas que pasan sobre el jardín.
+        Color color = new Color(1f, 0.98f, 0.92f, alpha * 0.55f);
         CreateImage("Cloud Base", cloud, circle, color, new Vector2(0f, -7f), new Vector2(100f, 33f) * scale);
         CreateImage("Cloud Puff A", cloud, circle, color, new Vector2(-34f, 3f), new Vector2(52f, 43f) * scale);
         CreateImage("Cloud Puff B", cloud, circle, color, new Vector2(6f, 15f), new Vector2(65f, 58f) * scale);
@@ -814,8 +820,8 @@ public sealed class MainMenuController : MonoBehaviour
 
     private void CreateSparkle(Vector2 position, float speed)
     {
-        Image image = CreateImage("Pixel Sparkle", canvas.transform, CreateStarSprite(),
-            new Color32(255, 247, 185, 210), position, new Vector2(21f, 21f));
+        Image image = CreateImage("Sparkle", canvas.transform, CreateStarSprite(),
+            new Color32(255, 250, 225, 220), position, new Vector2(26f, 26f));
         floatingDecorations.Add(new FloatingDecor
         {
             rect = image.rectTransform,
@@ -836,131 +842,199 @@ public sealed class MainMenuController : MonoBehaviour
         rect.pivot = new Vector2(0.5f, 0.5f);
     }
 
-    private Sprite CreatePixelLandscape()
+    /// <summary>
+    /// Jardín visto desde arriba, como el nivel: setos verdes con textura de hojas, un camino
+    /// crema con baldosas y contorno oscuro que cruza la pantalla, y flores por los setos.
+    /// </summary>
+    private Sprite CreateGardenBackground()
     {
-        const int width = 320;
-        const int height = 180;
+        const int width = 960;
+        const int height = 540;
+        const float pathHalfWidth = 46f;
+        const float outlineWidth = 6f;
+        Color32 hedge = new Color32(118, 196, 74, 255);
+        Color32 hedgeDark = new Color32(92, 166, 58, 255);
+        Color32 hedgeLight = new Color32(160, 222, 110, 255);
+        Color32 tile = new Color32(214, 236, 140, 255);
+
         Color32[] pixels = new Color32[width * height];
-        Color32 skyTop = new Color32(78, 185, 215, 255);
-        Color32 skyBottom = new Color32(157, 225, 226, 255);
         for (int y = 0; y < height; y++)
-        {
-            float t = Mathf.InverseLerp(47f, 179f, y);
-            Color32 color = Color32.Lerp(new Color32(80, 188, 211, 255), skyTop, t);
-            if (y < 48)
-                color = new Color32(54, 145, 93, 255);
-            for (int x = 0; x < width; x++)
-                pixels[y * width + x] = color;
-        }
-
-        DrawMountain(pixels, width, height, 38, 50, 42, 41, new Color32(77, 163, 171, 255));
-        DrawMountain(pixels, width, height, 144, 49, 54, 54, new Color32(71, 152, 164, 255));
-        DrawMountain(pixels, width, height, 284, 51, 45, 45, new Color32(76, 162, 170, 255));
-        DrawMountain(pixels, width, height, 145, 67, 18, 21, new Color32(188, 228, 195, 255));
-        DrawMountain(pixels, width, height, 284, 64, 14, 17, new Color32(188, 228, 195, 255));
-
         for (int x = 0; x < width; x++)
         {
-            int farEdge = 39 + Mathf.RoundToInt(Mathf.Sin(x * 0.047f) * 6f + Mathf.Sin(x * 0.018f + 1.3f) * 4f);
-            int nearEdge = 23 + Mathf.RoundToInt(Mathf.Sin(x * 0.036f + 1.1f) * 4f + Mathf.Sin(x * 0.012f) * 3f);
-            for (int y = 0; y <= farEdge; y++)
-                PutPixel(pixels, width, height, x, y, y < nearEdge ? new Color32(63, 172, 88, 255) : new Color32(93, 191, 92, 255));
-            if (farEdge >= 0 && farEdge < height)
-                PutPixel(pixels, width, height, x, farEdge, new Color32(119, 203, 107, 255));
+            float px = x + 0.5f, py = y + 0.5f;
+            float pathDistance = PathDistance(px, py, height) - pathHalfWidth;
+
+            Color32 color;
+            if (pathDistance < 0f)
+            {
+                // Camino: suelo crema con baldosas verde claro redondeadas.
+                float cellX = Mathf.Repeat(px, 40f) - 20f, cellY = Mathf.Repeat(py, 40f) - 20f;
+                float tileDistance = RoundedRectDistance(cellX, cellY, 16f, 16f, 6f);
+                color = Color32.Lerp(tile, Cream, Mathf.Clamp01(tileDistance + 0.5f));
+            }
+            else
+            {
+                color = HedgeTexture(px, py, hedge, hedgeDark, hedgeLight);
+            }
+
+            // Contorno oscuro centrado en el borde del camino.
+            float edge = Mathf.Abs(pathDistance) - outlineWidth * 0.5f;
+            color = Color32.Lerp(Ink, color, Mathf.Clamp01(edge + 0.5f));
+            pixels[y * width + x] = color;
         }
 
-        DrawCloud(pixels, width, height, 37, 142, new Color32(247, 248, 213, 255));
-        DrawCloud(pixels, width, height, 176, 157, new Color32(247, 248, 213, 255));
-        DrawCloud(pixels, width, height, 256, 129, new Color32(247, 248, 213, 255));
-        DrawDisc(pixels, width, height, 270, 142, 15, new Color32(255, 217, 104, 255));
-        DrawDisc(pixels, width, height, 270, 142, 11, new Color32(255, 232, 151, 255));
-        DrawRect(pixels, width, height, 269, 163, 271, 170, new Color32(255, 218, 101, 255));
-        DrawRect(pixels, width, height, 247, 141, 253, 143, new Color32(255, 218, 101, 255));
-        DrawRect(pixels, width, height, 287, 141, 293, 143, new Color32(255, 218, 101, 255));
-
-        // A pale winding trail across the meadow ties the menu world to the maze theme.
-        for (int x = 0; x < width; x++)
+        System.Random random = new System.Random(7);
+        Color32[] petals =
         {
-            int y = 11 + Mathf.RoundToInt(5f + Mathf.Sin(x * 0.028f) * 5f + Mathf.Sin(x * 0.065f) * 2f);
-            DrawRect(pixels, width, height, x, y - 2, x, y + 2, new Color32(221, 199, 127, 255));
-            PutPixel(pixels, width, height, x, y + 2, new Color32(243, 222, 159, 255));
+            new Color32(255, 255, 255, 255), new Color32(255, 150, 190, 255),
+            new Color32(120, 170, 255, 255), new Color32(255, 160, 70, 255)
+        };
+        for (int i = 0, placed = 0; i < 400 && placed < 46; i++)
+        {
+            float fx = (float)random.NextDouble() * width;
+            float fy = (float)random.NextDouble() * height;
+            if (PathDistance(fx, fy, height) < pathHalfWidth + 22f)
+                continue;
+            DrawCartoonFlower(pixels, width, height, fx, fy, 9f, petals[random.Next(petals.Length)]);
+            placed++;
         }
-
-        DrawBush(pixels, width, height, 21, 40);
-        DrawBush(pixels, width, height, 91, 35);
-        DrawBush(pixels, width, height, 220, 38);
-        DrawBush(pixels, width, height, 302, 43);
-        DrawFlower(pixels, width, height, 58, 18, new Color32(255, 123, 108, 255));
-        DrawFlower(pixels, width, height, 111, 27, new Color32(255, 231, 112, 255));
-        DrawFlower(pixels, width, height, 198, 20, new Color32(255, 132, 179, 255));
-        DrawFlower(pixels, width, height, 262, 31, new Color32(255, 231, 112, 255));
 
         Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
-        texture.name = "Runtime Pixel Paradise Landscape";
-        texture.filterMode = FilterMode.Point;
+        texture.name = "Runtime Hedge Garden";
+        texture.filterMode = FilterMode.Bilinear;
         texture.wrapMode = TextureWrapMode.Clamp;
         texture.SetPixels32(pixels);
         texture.Apply(false, true);
         return Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
     }
 
-    private Sprite CreateHelicopterSprite()
+    /// <summary>Distancia aproximada al eje del camino, que serpentea de izquierda a derecha.</summary>
+    private static float PathDistance(float x, float y, int height)
     {
-        const int width = 32;
-        const int height = 32;
-        Color32[] pixels = new Color32[width * height];
-        Color32 outline = new Color32(28, 62, 79, 255);
-        Color32 body = new Color32(237, 105, 78, 255);
-        Color32 bodyLight = new Color32(255, 160, 103, 255);
-        Color32 teal = new Color32(43, 146, 151, 255);
-        Color32 glass = new Color32(255, 231, 155, 255);
-
-        DrawRect(pixels, width, height, 1, 13, 12, 17, outline);
-        DrawRect(pixels, width, height, 2, 14, 12, 16, teal);
-        DrawRect(pixels, width, height, 3, 18, 5, 24, outline);
-        DrawRect(pixels, width, height, 4, 19, 5, 22, bodyLight);
-        DrawRect(pixels, width, height, 8, 7, 10, 10, outline);
-        DrawRect(pixels, width, height, 7, 6, 22, 8, outline);
-        DrawRect(pixels, width, height, 9, 7, 20, 8, glass);
-        DrawRect(pixels, width, height, 12, 19, 19, 24, outline);
-        DrawRect(pixels, width, height, 14, 20, 17, 24, bodyLight);
-        DrawRect(pixels, width, height, 10, 4, 22, 5, outline);
-        DrawRect(pixels, width, height, 12, 3, 20, 4, teal);
-
-        int[] left = {11, 9, 7, 6, 6, 6, 7, 9, 12};
-        int[] right = {20, 22, 24, 25, 25, 25, 24, 22, 19};
-        int startY = 9;
-        for (int row = 0; row < left.Length; row++)
-        {
-            int y = startY + row;
-            DrawRect(pixels, width, height, left[row] - 1, y - 1, right[row] + 1, y + 1, outline);
-            DrawRect(pixels, width, height, left[row], y, right[row], y, row < 4 ? bodyLight : body);
-        }
-        DrawRect(pixels, width, height, 16, 12, 22, 17, outline);
-        DrawRect(pixels, width, height, 17, 13, 21, 16, glass);
-        PutPixel(pixels, width, height, 18, 15, new Color32(255, 250, 209, 255));
-        DrawRect(pixels, width, height, 10, 17, 14, 18, new Color32(205, 78, 69, 255));
-
-        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
-        texture.name = "Runtime Kururin Helicopter Pixel Art";
-        texture.filterMode = FilterMode.Point;
-        texture.SetPixels32(pixels);
-        texture.Apply(false, true);
-        return Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        float centerY = height * 0.27f + Mathf.Sin(x * 0.0105f + 0.6f) * 62f + Mathf.Sin(x * 0.023f) * 18f;
+        float slope = Mathf.Cos(x * 0.0105f + 0.6f) * 62f * 0.0105f + Mathf.Cos(x * 0.023f) * 18f * 0.023f;
+        return Mathf.Abs(y - centerY) / Mathf.Sqrt(1f + slope * slope);
     }
 
-    private Sprite CreateRotorSprite()
+    /// <summary>Seto con manchas de hojas: zonas oscuras y brillos claros repartidos en una rejilla.</summary>
+    private static Color32 HedgeTexture(float x, float y, Color32 hedge, Color32 dark, Color32 light)
     {
-        const int width = 32;
-        const int height = 8;
+        const float cell = 26f;
+        int cx = Mathf.FloorToInt(x / cell), cy = Mathf.FloorToInt(y / cell);
+        float best = float.MaxValue;
+        float bestHash = 0f;
+        for (int oy = -1; oy <= 1; oy++)
+        for (int ox = -1; ox <= 1; ox++)
+        {
+            float hash = Hash(cx + ox, cy + oy);
+            float centerX = (cx + ox + 0.2f + hash * 0.6f) * cell;
+            float centerY = (cy + oy + 0.2f + Hash(cy + oy, cx + ox) * 0.6f) * cell;
+            float d = Vector2.Distance(new Vector2(x, y), new Vector2(centerX, centerY));
+            if (d < best)
+            {
+                best = d;
+                bestHash = hash;
+            }
+        }
+
+        // Cada hoja: sombra abajo y brillo arriba, con bordes suaves.
+        if (best < 9f)
+        {
+            float t = Mathf.Clamp01(9f - best);
+            return Color32.Lerp(hedge, bestHash > 0.5f ? light : dark, t * 0.8f);
+        }
+        return hedge;
+    }
+
+    private static float Hash(int a, int b)
+    {
+        unchecked
+        {
+            int h = a * 374761393 + b * 668265263;
+            h = (h ^ (h >> 13)) * 1274126177;
+            return ((h ^ (h >> 16)) & 0xFFFF) / 65535f;
+        }
+    }
+
+    /// <summary>Flor de cinco pétalos con contorno oscuro y centro amarillo.</summary>
+    private static void DrawCartoonFlower(Color32[] pixels, int width, int height, float cx, float cy, float radius, Color32 petal)
+    {
+        Color32 center = new Color32(255, 201, 74, 255);
+        int extent = Mathf.CeilToInt(radius * 2.2f);
+        for (int y = Mathf.FloorToInt(cy) - extent; y <= cy + extent; y++)
+        for (int x = Mathf.FloorToInt(cx) - extent; x <= cx + extent; x++)
+        {
+            if (x < 0 || x >= width || y < 0 || y >= height)
+                continue;
+
+            float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+            float distance = Mathf.Sqrt(dx * dx + dy * dy);
+            float angle = Mathf.Atan2(dy, dx);
+            float petalRadius = radius * (1.25f + 0.55f * Mathf.Cos(angle * 5f));
+            float edge = petalRadius - distance;
+            if (edge <= -0.5f)
+                continue;
+
+            float outline = 2.5f;
+            Color32 fillColor = distance < radius * 0.5f ? center : petal;
+            Color32 color = edge < outline ? Ink : fillColor;
+            if (distance < radius * 0.5f + outline && distance > radius * 0.5f)
+                color = Ink;
+            int index = y * width + x;
+            pixels[index] = Color32.Lerp(pixels[index], color, Mathf.Clamp01(edge + 0.5f));
+        }
+    }
+
+    /// <summary>El helicóptero del juego visto desde arriba: barra azul, puntas rojas y cabina amarilla.</summary>
+    private Sprite CreateHelicopterBarSprite()
+    {
+        const int width = 520;
+        const int height = 112;
+        const float halfLength = 248f;
+        const float barRadius = 17f;
+        const float cabinRadius = 44f;
+        const float outline = 7f;
+        Color32 blue = new Color32(61, 139, 224, 255);
+        Color32 blueLight = new Color32(140, 194, 245, 255);
+        Color32 red = new Color32(242, 85, 75, 255);
+        Color32 yellow = new Color32(255, 201, 74, 255);
+        Color32 window = new Color32(217, 241, 255, 255);
+
         Color32[] pixels = new Color32[width * height];
-        DrawRect(pixels, width, height, 1, 2, 30, 5, new Color32(28, 62, 79, 255));
-        DrawRect(pixels, width, height, 3, 3, 28, 4, new Color32(255, 236, 177, 255));
-        DrawRect(pixels, width, height, 13, 1, 18, 6, new Color32(28, 62, 79, 255));
-        DrawRect(pixels, width, height, 14, 2, 17, 5, new Color32(239, 112, 77, 255));
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            float px = x + 0.5f - width / 2f, py = y + 0.5f - height / 2f;
+            float bar = new Vector2(Mathf.Max(Mathf.Abs(px) - (halfLength - barRadius), 0f), py).magnitude - barRadius;
+            float cabin = Mathf.Sqrt(px * px + py * py) - cabinRadius;
+            float distance = Mathf.Min(bar, cabin);
+            if (distance > 0.5f)
+                continue;
+
+            Color32 color;
+            if (cabin < -outline)
+            {
+                // Cabina con ventanilla.
+                float wx = px - 10f, wy = py - 10f;
+                color = wx * wx + wy * wy < 17f * 17f ? window : yellow;
+            }
+            else if (cabin < 0f || bar > -outline)
+            {
+                color = Ink;
+            }
+            else
+            {
+                color = Mathf.Abs(px) > halfLength - 58f ? red : py > 4f ? blueLight : blue;
+            }
+
+            color.a = (byte)(Mathf.Clamp01(0.5f - distance) * 255f);
+            pixels[y * width + x] = color;
+        }
+
         Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
-        texture.name = "Runtime Pixel Rotor";
-        texture.filterMode = FilterMode.Point;
+        texture.name = "Runtime Helicopter Bar";
+        texture.filterMode = FilterMode.Bilinear;
+        texture.wrapMode = TextureWrapMode.Clamp;
         texture.SetPixels32(pixels);
         texture.Apply(false, true);
         return Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
@@ -968,36 +1042,83 @@ public sealed class MainMenuController : MonoBehaviour
 
     private Sprite CreateCircleSprite(int size)
     {
+        // Círculo suave (sin dientes de pixel art); se dibuja a 4x para que escale bien.
+        size *= 4;
         Color32[] pixels = new Color32[size * size];
-        float radius = (size - 2) * 0.5f;
-        float center = (size - 1) * 0.5f;
+        float radius = size * 0.5f - 1f;
+        float center = size * 0.5f;
         for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++)
         {
-            float dx = x - center;
-            float dy = y - center;
-            if (dx * dx + dy * dy <= radius * radius)
-                pixels[y * size + x] = Color.white;
+            float dx = x + 0.5f - center;
+            float dy = y + 0.5f - center;
+            float alpha = Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f);
+            pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
         }
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        texture.name = "Runtime Pixel Circle";
-        texture.filterMode = FilterMode.Point;
+        texture.name = "Runtime Soft Circle";
+        texture.filterMode = FilterMode.Bilinear;
+        texture.wrapMode = TextureWrapMode.Clamp;
         texture.SetPixels32(pixels);
         texture.Apply(false, true);
         return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
     }
 
+    /// <summary>Candado con contorno oscuro para los niveles bloqueados.</summary>
+    private Sprite CreatePadlockSprite()
+    {
+        const int width = 68;
+        const int height = 84;
+        Color32 body = new Color32(255, 201, 74, 255);
+        Color32[] pixels = new Color32[width * height];
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            float px = x + 0.5f - width / 2f, py = y + 0.5f;
+            // Cuerpo: rectángulo redondeado abajo. Arco: anillo en la mitad superior.
+            float box = RoundedRectDistance(px, py - 26f, 30f, 24f, 8f);
+            float ring = Mathf.Abs(new Vector2(px, Mathf.Max(py - 54f, 0f)).magnitude - 19f) - 6f;
+            if (py < 46f)
+                ring = Mathf.Max(ring, 1f);
+            float distance = Mathf.Min(box, ring);
+            if (distance > 0.5f)
+                continue;
+
+            Color32 color = box < -5f ? body : Ink;
+            float keyhole = new Vector2(px, py - 30f).magnitude - 5f;
+            if (box < -5f && (keyhole < 0f || (Mathf.Abs(px) < 2.5f && py > 16f && py < 30f)))
+                color = Ink;
+            color.a = (byte)(Mathf.Clamp01(0.5f - distance) * 255f);
+            pixels[y * width + x] = color;
+        }
+        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        texture.name = "Runtime Padlock";
+        texture.filterMode = FilterMode.Bilinear;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+    }
+
     private Sprite CreateStarSprite()
     {
-        const int size = 9;
+        // Destello de cuatro puntas suave.
+        const int size = 48;
         Color32[] pixels = new Color32[size * size];
-        Color32 star = new Color32(255, 249, 200, 255);
-        DrawRect(pixels, size, size, 4, 0, 4, 8, star);
-        DrawRect(pixels, size, size, 0, 4, 8, 4, star);
-        DrawRect(pixels, size, size, 3, 3, 5, 5, star);
+        float half = size / 2f;
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float dx = Mathf.Abs(x + 0.5f - half) / half;
+            float dy = Mathf.Abs(y + 0.5f - half) / half;
+            float shape = Mathf.Sqrt(dx) + Mathf.Sqrt(dy);
+            float alpha = Mathf.Clamp01((1f - shape) * 6f);
+            pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+        }
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        texture.name = "Runtime Pixel Sparkle";
-        texture.filterMode = FilterMode.Point;
+        texture.name = "Runtime Soft Sparkle";
+        texture.filterMode = FilterMode.Bilinear;
+        texture.wrapMode = TextureWrapMode.Clamp;
         texture.SetPixels32(pixels);
         texture.Apply(false, true);
         return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
@@ -1005,37 +1126,40 @@ public sealed class MainMenuController : MonoBehaviour
 
     private Sprite CreatePanelSprite(Color32 fill, Color32 highlight)
     {
-        const int width = 24;
-        const int height = 20;
-        Color32[] pixels = new Color32[width * height];
-        Color32 outline = new Color32(24, 57, 76, 255);
-        Color32 edgeLight = new Color32(255, 235, 173, 255);
-        for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
+        // Rectángulo redondeado con contorno oscuro y una franja superior más clara.
+        const int size = 48;
+        const float radius = 16f;
+        const float outlineWidth = 5f;
+        Color32[] pixels = new Color32[size * size];
+        float half = size / 2f;
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
         {
-            bool cutCorner = (x < 3 && y < 3) || (x < 3 && y >= height - 3) ||
-                             (x >= width - 3 && y < 3) || (x >= width - 3 && y >= height - 3);
-            if (cutCorner)
-                continue;
-
-            bool outer = x == 3 || x == width - 4 || y == 2 || y == height - 3;
-            bool inner = x == 4 || x == width - 5 || y == 3 || y == height - 4;
-            if (outer)
-                pixels[y * width + x] = outline;
-            else if (inner)
-                pixels[y * width + x] = edgeLight;
-            else if (y >= height * 0.63f)
-                pixels[y * width + x] = highlight;
-            else
-                pixels[y * width + x] = fill;
+            float distance = RoundedRectDistance(x + 0.5f - half, y + 0.5f - half, half, half, radius);
+            float alpha = Mathf.Clamp01(0.5f - distance);
+            float inner = Mathf.Clamp01(-distance - outlineWidth + 0.5f);
+            Color32 body = y >= size * 0.62f ? highlight : fill;
+            Color32 color = Color32.Lerp(Ink, body, inner);
+            // El contorno siempre es opaco; el relleno conserva su transparencia.
+            color.a = (byte)(alpha * Mathf.Lerp(255f, body.a, inner));
+            pixels[y * size + x] = color;
         }
-        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
-        texture.name = "Runtime Pixel UI Panel";
-        texture.filterMode = FilterMode.Point;
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        texture.name = "Runtime Rounded UI Panel";
+        texture.filterMode = FilterMode.Bilinear;
+        texture.wrapMode = TextureWrapMode.Clamp;
         texture.SetPixels32(pixels);
         texture.Apply(false, true);
-        return Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f,
-            0, SpriteMeshType.FullRect, new Vector4(6f, 6f, 6f, 6f));
+        return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f,
+            0, SpriteMeshType.FullRect, new Vector4(20f, 20f, 20f, 20f));
+    }
+
+    /// <summary>Distancia con signo a un rectángulo redondeado centrado (negativa dentro).</summary>
+    private static float RoundedRectDistance(float x, float y, float halfWidth, float halfHeight, float radius)
+    {
+        float qx = Mathf.Abs(x) - (halfWidth - radius);
+        float qy = Mathf.Abs(y) - (halfHeight - radius);
+        return new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
     }
 
     private AudioClip CreateChiptuneClip()
@@ -1091,69 +1215,5 @@ public sealed class MainMenuController : MonoBehaviour
     private static string Percent(float value)
     {
         return Mathf.RoundToInt(Mathf.Clamp01(value) * 100f).ToString("00") + "%";
-    }
-
-    private static void DrawMountain(Color32[] pixels, int width, int height, int centerX, int baseY,
-        int halfWidth, int peakHeight, Color32 color)
-    {
-        for (int y = 0; y <= peakHeight; y++)
-        {
-            float t = 1f - y / (float)peakHeight;
-            int rowHalf = Mathf.RoundToInt(halfWidth * t);
-            int py = baseY + y;
-            for (int x = centerX - rowHalf; x <= centerX + rowHalf; x++)
-                PutPixel(pixels, width, height, x, py, color);
-        }
-    }
-
-    private static void DrawCloud(Color32[] pixels, int width, int height, int x, int y, Color32 color)
-    {
-        DrawRect(pixels, width, height, x, y, x + 18, y + 5, color);
-        DrawRect(pixels, width, height, x + 4, y + 4, x + 10, y + 10, color);
-        DrawRect(pixels, width, height, x + 11, y + 6, x + 17, y + 12, color);
-        DrawRect(pixels, width, height, x + 19, y + 3, x + 25, y + 8, color);
-    }
-
-    private static void DrawBush(Color32[] pixels, int width, int height, int x, int y)
-    {
-        Color32 dark = new Color32(37, 118, 70, 255);
-        Color32 light = new Color32(125, 201, 91, 255);
-        DrawRect(pixels, width, height, x - 5, y, x + 5, y + 4, dark);
-        DrawRect(pixels, width, height, x - 3, y + 3, x + 2, y + 7, light);
-        PutPixel(pixels, width, height, x - 5, y + 2, light);
-        PutPixel(pixels, width, height, x + 5, y + 2, light);
-    }
-
-    private static void DrawFlower(Color32[] pixels, int width, int height, int x, int y, Color32 petal)
-    {
-        Color32 center = new Color32(255, 237, 147, 255);
-        PutPixel(pixels, width, height, x, y + 2, petal);
-        PutPixel(pixels, width, height, x - 2, y, petal);
-        PutPixel(pixels, width, height, x + 2, y, petal);
-        PutPixel(pixels, width, height, x, y - 2, petal);
-        PutPixel(pixels, width, height, x, y, center);
-        DrawRect(pixels, width, height, x, y - 5, x, y - 3, new Color32(49, 128, 68, 255));
-    }
-
-    private static void DrawDisc(Color32[] pixels, int width, int height, int centerX, int centerY, int radius, Color32 color)
-    {
-        int sqr = radius * radius;
-        for (int y = -radius; y <= radius; y++)
-        for (int x = -radius; x <= radius; x++)
-            if (x * x + y * y <= sqr)
-                PutPixel(pixels, width, height, centerX + x, centerY + y, color);
-    }
-
-    private static void DrawRect(Color32[] pixels, int width, int height, int xMin, int yMin, int xMax, int yMax, Color32 color)
-    {
-        for (int y = yMin; y <= yMax; y++)
-        for (int x = xMin; x <= xMax; x++)
-            PutPixel(pixels, width, height, x, y, color);
-    }
-
-    private static void PutPixel(Color32[] pixels, int width, int height, int x, int y, Color32 color)
-    {
-        if (x >= 0 && x < width && y >= 0 && y < height)
-            pixels[y * width + x] = color;
     }
 }

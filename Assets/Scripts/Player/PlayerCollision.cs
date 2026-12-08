@@ -36,6 +36,29 @@ public class PlayerCollision : MonoBehaviour
 
         if (spriteRenderer != null)
             originalColor = spriteRenderer.color;
+
+        if (playerLives != null)
+            playerLives.Defeated += Explode;
+    }
+
+    private void OnDestroy()
+    {
+        if (playerLives != null)
+            playerLives.Defeated -= Explode;
+    }
+
+    /// <summary>Sin vidas: el helicóptero se queda quieto, desaparece y explota.</summary>
+    private void Explode()
+    {
+        StopAllCoroutines();
+        playerMovement.SetCanMove(false);
+        helicopterRotation.enabled = false;
+        rb.simulated = false;
+
+        foreach (SpriteRenderer part in GetComponentsInChildren<SpriteRenderer>())
+            part.enabled = false;
+
+        HelicopterExplosion.Spawn(transform.position);
     }
 
     // Unity solo llama a los "Enter" cuando el contacto empieza. Si el helicóptero sigue
@@ -69,7 +92,7 @@ public class PlayerCollision : MonoBehaviour
 
     private void StartImpact(Vector2 impactDirection)
     {
-        if (isColliding)
+        if (isColliding || (playerLives != null && playerLives.IsDefeated))
             return;
 
         isColliding = true;
@@ -77,6 +100,10 @@ public class PlayerCollision : MonoBehaviour
         // Resta una vida (PlayerLives ignora el choque si el jugador está parpadeando).
         if (playerLives != null)
             playerLives.LoseLife();
+
+        // El choque que quita la última vida no tiene retroceso: el helicóptero explota.
+        if (playerLives != null && playerLives.IsDefeated)
+            return;
 
         StartCoroutine(ImpactEffect(impactDirection.normalized));
     }

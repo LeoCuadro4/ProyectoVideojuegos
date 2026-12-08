@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -28,6 +29,7 @@ public sealed class Level01HudController : MonoBehaviour
     private Image[] lifeHearts;
     private PlayerLives playerLives;
     private bool isPaused;
+    private bool isDefeated;
     private float elapsedTime;
 
     private void Awake()
@@ -47,11 +49,29 @@ public sealed class Level01HudController : MonoBehaviour
             return;
 
         playerLives.LivesChanged += UpdateHearts;
+        playerLives.Defeated += OnDefeated;
         UpdateHearts(playerLives.CurrentLives);
+    }
+
+    private void OnDefeated()
+    {
+        isDefeated = true;
+        StartCoroutine(DefeatSequence(playerLives.transform.position));
+    }
+
+    /// <summary>Deja ver la explosión, cierra el círculo sobre el helicóptero y reinicia el nivel.</summary>
+    private IEnumerator DefeatSequence(Vector3 explosionPosition)
+    {
+        yield return new WaitForSeconds(0.8f);
+        CircleTransition.CloseAndLoad(explosionPosition, SceneManager.GetActiveScene().name);
     }
 
     private void Update()
     {
+        // Tras perder no hay pausa y el cronómetro queda parado.
+        if (isDefeated)
+            return;
+
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             if (isPaused)
@@ -72,7 +92,10 @@ public sealed class Level01HudController : MonoBehaviour
     {
         Time.timeScale = 1f;
         if (playerLives != null)
+        {
             playerLives.LivesChanged -= UpdateHearts;
+            playerLives.Defeated -= OnDefeated;
+        }
     }
 
     private void UpdateHearts(int lives)
@@ -274,7 +297,7 @@ public sealed class Level01HudController : MonoBehaviour
 
     private void PauseGame()
     {
-        if (isPaused)
+        if (isPaused || isDefeated)
             return;
 
         isPaused = true;
