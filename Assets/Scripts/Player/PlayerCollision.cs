@@ -20,6 +20,7 @@ public class PlayerCollision : MonoBehaviour
     private SpriteRenderer spriteRenderer;
     private HelicopterRotation helicopterRotation;
     private PlayerMovement playerMovement;
+    private PlayerLives playerLives;
 
     private Color originalColor;
     private bool isColliding;
@@ -31,12 +32,20 @@ public class PlayerCollision : MonoBehaviour
         spriteRenderer = GetComponentInChildren<SpriteRenderer>();
         helicopterRotation = GetComponent<HelicopterRotation>();
         playerMovement = GetComponent<PlayerMovement>();
+        playerLives = GetComponent<PlayerLives>();
 
         if (spriteRenderer != null)
             originalColor = spriteRenderer.color;
     }
 
-    private void OnTriggerEnter2D(Collider2D other)
+    // Unity solo llama a los "Enter" cuando el contacto empieza. Si el helicóptero sigue
+    // rozando la pared (por ejemplo al girar), los "Stay" permiten que el choque vuelva a contar.
+    private void OnTriggerEnter2D(Collider2D other) => HandleTrigger(other);
+    private void OnTriggerStay2D(Collider2D other) => HandleTrigger(other);
+    private void OnCollisionEnter2D(Collision2D collision) => HandleCollision(collision);
+    private void OnCollisionStay2D(Collision2D collision) => HandleCollision(collision);
+
+    private void HandleTrigger(Collider2D other)
     {
         if (other.GetComponent<GoalVictory>() != null)
             return;
@@ -47,7 +56,7 @@ public class PlayerCollision : MonoBehaviour
         StartImpact(impactDirection);
     }
 
-    private void OnCollisionEnter2D(Collision2D collision)
+    private void HandleCollision(Collision2D collision)
     {
         if (collision.contactCount == 0)
             return;
@@ -64,6 +73,11 @@ public class PlayerCollision : MonoBehaviour
             return;
 
         isColliding = true;
+
+        // Resta una vida (PlayerLives ignora el choque si el jugador está parpadeando).
+        if (playerLives != null)
+            playerLives.LoseLife();
+
         StartCoroutine(ImpactEffect(impactDirection.normalized));
     }
 

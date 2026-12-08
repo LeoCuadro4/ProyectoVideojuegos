@@ -31,6 +31,10 @@ public static class LevelBuilder
     private const float Cell = 0.5f;
     private const int PixelsPerUnit = 128;
 
+    // Súbelo cuando cambie lo que genera este script: todos los niveles se reconstruyen solos.
+    // 2: el jugador incluye PlayerLives.
+    private const int BuilderVersion = 2;
+
     internal const string LevelsFolder = "Assets/Levels";
     private const string ScenesFolder = "Assets/Scenes";
     private const string ArtFolder = "Assets/Art/Vector";
@@ -111,7 +115,7 @@ public static class LevelBuilder
         $"{ScenesFolder}/{Path.GetFileNameWithoutExtension(mapPath)}.unity";
 
     private static string MapHash(string mapPath) =>
-        Hash128.Compute(File.ReadAllText(mapPath)).ToString();
+        Hash128.Compute($"v{BuilderVersion}|{File.ReadAllText(mapPath)}").ToString();
 
     private static bool NeedsBuild(string mapPath)
     {
@@ -565,6 +569,7 @@ public static class LevelBuilder
         player.AddComponent<PlayerMovement>();
         HelicopterRotation rotation = player.AddComponent<HelicopterRotation>();
         player.AddComponent<PlayerCollision>();
+        player.AddComponent<PlayerLives>();
 
         // Mismo sentido de giro que el jugador de la escena anterior (horario).
         SerializedObject serializedRotation = new SerializedObject(rotation);

@@ -25,6 +25,8 @@ public sealed class Level01HudController : MonoBehaviour
     private Canvas canvas;
     private GameObject pausePanel;
     private Text timerText;
+    private Image[] lifeHearts;
+    private PlayerLives playerLives;
     private bool isPaused;
     private float elapsedTime;
 
@@ -35,6 +37,17 @@ public sealed class Level01HudController : MonoBehaviour
         BuildCanvas();
         BuildHud();
         BuildPausePanel();
+    }
+
+    private void Start()
+    {
+        // Los corazones muestran las vidas reales del helicóptero (si la escena lo tiene).
+        playerLives = FindAnyObjectByType<PlayerLives>();
+        if (playerLives == null)
+            return;
+
+        playerLives.LivesChanged += UpdateHearts;
+        UpdateHearts(playerLives.CurrentLives);
     }
 
     private void Update()
@@ -58,6 +71,16 @@ public sealed class Level01HudController : MonoBehaviour
     private void OnDestroy()
     {
         Time.timeScale = 1f;
+        if (playerLives != null)
+            playerLives.LivesChanged -= UpdateHearts;
+    }
+
+    private void UpdateHearts(int lives)
+    {
+        // Corazón perdido: gris y semitransparente.
+        Color lost = new Color32(120, 104, 96, 110);
+        for (int i = 0; i < lifeHearts.Length; i++)
+            lifeHearts[i].color = i < lives ? Color.white : lost;
     }
 
     private void BuildCanvas()
@@ -100,9 +123,11 @@ public sealed class Level01HudController : MonoBehaviour
             new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(76f, 30f), new Vector2(104f, 36f));
 
         Sprite heart = CreateHeartSprite();
-        for (int i = 0; i < 3; i++)
+        lifeHearts = new Image[3];
+        for (int i = 0; i < lifeHearts.Length; i++)
         {
             Image heartImage = CreateImage("Life Heart " + (i + 1), infoPanel.rectTransform, heart);
+            lifeHearts[i] = heartImage;
             SetRect(heartImage.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(150f + i * 46f, 30f), new Vector2(34f, 30f));
         }
