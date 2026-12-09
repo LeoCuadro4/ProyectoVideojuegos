@@ -117,6 +117,14 @@ public sealed class LevelIntroPanel : MonoBehaviour
                 iceSprite);
         }
 
+        ConveyorZone conveyor = FindAnyObjectByType<ConveyorZone>();
+        if (conveyor != null)
+        {
+            Tilemap beltMap = conveyor.GetComponent<Tilemap>();
+            Add(entries, "CINTA TRANSPORTADORA", "Te arrastra en la dirección de sus flechas: compénsalo al moverte.",
+                beltMap.GetSprite(FirstCell(beltMap)));
+        }
+
         RotatingBar bar = FindAnyObjectByType<RotatingBar>();
         if (bar != null)
             Add(entries, "BARRA GIRATORIA", "Gira sin parar: sincroniza tu giro con el suyo para cruzar.", RendererSprite(bar));
@@ -155,6 +163,14 @@ public sealed class LevelIntroPanel : MonoBehaviour
             if (map.name == objectName)
                 return map;
         return null;
+    }
+
+    private static Vector3Int FirstCell(Tilemap map)
+    {
+        foreach (Vector3Int cell in map.cellBounds.allPositionsWithin)
+            if (map.HasTile(cell))
+                return cell;
+        return Vector3Int.zero;
     }
 
     private static Sprite FirstTileSprite(Tilemap map)

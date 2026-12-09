@@ -65,7 +65,8 @@ public class PlayerMovement : MonoBehaviour
             ? Vector2.MoveTowards(velocity, targetVelocity, iceAcceleration * Time.fixedDeltaTime)
             : targetVelocity;
 
-        Vector2 newPosition = rb.position + velocity * Time.fixedDeltaTime;
+        // Las cintas transportadoras arrastran al helicóptero además de su propio movimiento.
+        Vector2 newPosition = rb.position + (velocity + ConveyorZone.PushAt(rb.position)) * Time.fixedDeltaTime;
 
         rb.MovePosition(newPosition);
     }

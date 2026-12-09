@@ -10,6 +10,8 @@ Reutiliza el lienzo y la paleta de generate_vector_art.py. Requiere Pillow.
   Obstacle_Orb.png              obstáculo redondo (sustituye al barril, misma colisión)
   Decor_RubyCluster.png         adorno grande (sustituye al arbusto)
   Decor_Mushroom/Gem/Pebble/Spark.png   adornos pequeños (sustituyen a las flores)
+  Tile_Conveyor_{Right,Left,Up,Down}_{0..3}.png   cinta transportadora (casillas > < ^ v),
+                                4 fotogramas por dirección: las flechas avanzan 8 px en cada uno
 """
 import math
 import os
@@ -89,6 +91,33 @@ def make_glass():
     c.save("Tile_RedGlass.png")
 
 
+# ------------------------------------------------------------------ cintas transportadoras
+BELT = (70, 52, 60)
+BELT_LIGHT = (98, 78, 86)
+RAIL = (176, 160, 166)
+
+
+def make_conveyor():
+    # Casilla de 0,5 u que empuja hacia la derecha. Las flechas se repiten cada 32 px, así que
+    # 4 fotogramas desplazados 8 px forman un bucle sin saltos y las casillas encajan entre sí.
+    frames = []
+    for f in range(4):
+        c = Canvas(0.5)
+        c.rrect(0, 0, 64, 64, 0, BELT)
+        for x in range(0, 64, 16):                 # listones de la banda
+            c.d.rectangle([*c.p(x, 10), *c.p(x + 7, 54)], fill=BELT_LIGHT)
+        for base in (-32, 0, 32, 64):              # flechas (las que se salen se recortan)
+            x = base + f * 8
+            c.poly([(x + 4, 20), (x + 16, 32), (x + 4, 44), (x - 4, 44), (x + 8, 32), (x - 4, 20)], RUBY_LIGHT)
+        for y in (0, 58):                          # bordes metálicos arriba y abajo
+            c.d.rectangle([*c.p(0, y), *c.p(64, y + 6)], fill=RAIL)
+        frames.append(c)
+    for f, c in enumerate(frames):
+        img = c.img.resize((c.w, c.h), Image.LANCZOS)
+        for name, angle in (("Right", 0), ("Up", 90), ("Left", 180), ("Down", 270)):
+            img.rotate(angle).save(os.path.join(OUT, f"Tile_Conveyor_{name}_{f}.png"))
+
+
 # ------------------------------------------------------------------ obstáculo
 def make_orb():
     # Esfera de cristal rojo de 1,5 u. Misma silueta circular que el barril (radio 0,75 u).
@@ -159,4 +188,5 @@ if __name__ == "__main__":
     make_glass()
     make_orb()
     make_decor()
+    make_conveyor()
     print("Sprites carmesí generados en", os.path.normpath(OUT))

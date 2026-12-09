@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f45dcf44711a58646bddc9ab15e88e88, type: 3}
+  m_Name: Conveyor_Up
+  m_EditorClassIdentifier: Assembly-CSharp::ConveyorTile
+  frames:
+  - {fileID: 21300000, guid: 6ce9d055e895ec5459ce0945d73f6c2b, type: 3}
+  - {fileID: 21300000, guid: a6ba85afa97b70b45b74dfd3b8f01fb9, type: 3}
+  - {fileID: 21300000, guid: 7e6242b89cc93e5408f0938c07eea343, type: 3}
+  - {fileID: 21300000, guid: e2835ecf8cbd4eb499051a81cb8cfb7b, type: 3}
+  direction: {x: 0, y: 1}
+  framesPerSecond: 12
