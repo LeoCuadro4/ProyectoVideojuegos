@@ -20,6 +20,7 @@ using UnityEngine.Tilemaps;
 ///   =  riel horizontal     !  riel vertical
 ///      La plataforma va y viene por todo su riel (las = o ! pegadas al bloque de M).
 /// Las líneas que empiezan por ';' son comentarios.
+/// "@theme marine" cambia la ambientación (arena, arrecife, boyas); sin ella, jardín.
 ///
 /// Las esquinas en escalera se convierten en diagonales con colisión exacta, el contorno
 /// oscuro se dibuja sobre la colisión real (lo que se ve es lo que choca) y la decoración
@@ -55,6 +56,53 @@ public static class LevelBuilder
     private static readonly Color InkColor = new Color32(74, 46, 32, 255);
 
     private enum Corner { None, NW, NE, SW, SE }
+
+    /// <summary>
+    /// Ambientación visual de un nivel. Se elige con una línea "@theme nombre" en el mapa;
+    /// sin ella se usa el jardín de siempre. Solo cambia sprites y colores, nunca la colisión.
+    /// Los sprites marinos se generan con Tools/generate_marine_art.py.
+    /// </summary>
+    private sealed class Theme
+    {
+        public string WallTile;       // nombre base de los Tile (.asset) en TileFolder
+        public string WallSprite;     // sprite de la pared; las diagonales añaden _Diag_NW, etc.
+        public string FloorSprite;
+        public string RoundObstacle;  // 'O'
+        public string BigDecor;
+        public string[] SmallDecor;
+        public Color Background;
+    }
+
+    private static readonly Theme GardenTheme = new Theme
+    {
+        WallTile = "Hedge", WallSprite = "Tile_Hedge", FloorSprite = "Floor_Tile",
+        RoundObstacle = "Obstacle_Barrel", BigDecor = "Bush_Flowers",
+        SmallDecor = new[] { "Flower_White", "Flower_Pink", "Flower_Blue", "Flower_Orange" },
+        Background = HedgeColor,
+    };
+
+    private static readonly Theme MarineTheme = new Theme
+    {
+        WallTile = "Reef", WallSprite = "Tile_Reef", FloorSprite = "Floor_Sand",
+        RoundObstacle = "Obstacle_Buoy", BigDecor = "Decor_Coral",
+        SmallDecor = new[] { "Decor_Starfish", "Decor_Shell", "Decor_Seaweed", "Decor_Bubbles" },
+        Background = new Color32(56, 184, 196, 255),
+    };
+
+    private static Theme ThemeFor(IEnumerable<string> directives, string mapPath)
+    {
+        foreach (string directive in directives)
+        {
+            string[] parts = directive.Substring(1).Split((char[])null, System.StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2 || parts[0] != "theme")
+                continue;
+            if (parts[1] == "marine")
+                return MarineTheme;
+            if (parts[1] != "garden")
+                Debug.LogWarning($"[LevelBuilder] Tema desconocido '{parts[1]}' en {mapPath}; se usa el jardín.");
+        }
+        return GardenTheme;
+    }
 
     // ------------------------------------------------------------------ construcción automática
 
@@ -219,10 +267,13 @@ public static class LevelBuilder
     /// <summary>Rellena la escena con el nivel. Devuelve un resumen, o null si algo falló.</summary>
     private static string Populate(Scene scene, string mapPath)
     {
-        string[] lines = File.ReadAllLines(mapPath)
+        string[] allLines = File.ReadAllLines(mapPath)
             .Where(l => l.Trim().Length > 0 && !l.TrimStart().StartsWith(";"))
             .Select(l => l.TrimEnd())
             .ToArray();
+        // Las líneas "@..." son directivas (igual que en Tools/verify_level.py), no filas del mapa.
+        Theme theme = ThemeFor(allLines.Where(l => l.TrimStart().StartsWith("@")).Select(l => l.Trim()), mapPath);
+        string[] lines = allLines.Where(l => !l.TrimStart().StartsWith("@")).ToArray();
         int rows = lines.Length;
         int cols = lines.Max(l => l.Length);
         char At(int col, int row) =>
@@ -230,14 +281,10 @@ public static class LevelBuilder
         bool IsFloor(int col, int row) => FloorChars.IndexOf(At(col, row)) >= 0;
         Vector3 CellCenter(int col, int row) => new Vector3((col + 0.5f) * Cell, (rows - 1 - row + 0.5f) * Cell, 0f);
 
-        Tile hedge = GetOrCreateTile("Hedge", "Tile_Hedge");
-        Dictionary<Corner, Tile> diagonals = new Dictionary<Corner, Tile>
-        {
-            [Corner.NW] = GetOrCreateTile("Hedge_Diag_NW", "Tile_Hedge_Diag_NW"),
-            [Corner.NE] = GetOrCreateTile("Hedge_Diag_NE", "Tile_Hedge_Diag_NE"),
-            [Corner.SW] = GetOrCreateTile("Hedge_Diag_SW", "Tile_Hedge_Diag_SW"),
-            [Corner.SE] = GetOrCreateTile("Hedge_Diag_SE", "Tile_Hedge_Diag_SE"),
-        };
+        Tile hedge = GetOrCreateTile(theme.WallTile, theme.WallSprite);
+        Dictionary<Corner, Tile> diagonals = new Dictionary<Corner, Tile>();
+        foreach (Corner diag in new[] { Corner.NW, Corner.NE, Corner.SW, Corner.SE })
+            diagonals[diag] = GetOrCreateTile($"{theme.WallTile}_Diag_{diag}", $"{theme.WallSprite}_Diag_{diag}");
         AssetDatabase.SaveAssets();
         GameObject playerPrefab = BuildPlayerPrefab();
 
@@ -246,7 +293,7 @@ public static class LevelBuilder
 
         // Suelo: un único sprite de baldosas repetido. También marca los límites de la cámara.
         Vector2 levelSize = new Vector2(cols * Cell, rows * Cell);
-        SpriteRenderer floor = PlaceSprite("Floor", "Floor_Tile", levelSize / 2f, -20, levelRoot.transform);
+        SpriteRenderer floor = PlaceSprite("Floor", theme.FloorSprite, levelSize / 2f, -20, levelRoot.transform);
         floor.drawMode = SpriteDrawMode.Tiled;
         floor.tileMode = SpriteTileMode.Continuous;
         floor.size = levelSize;
@@ -321,7 +368,7 @@ public static class LevelBuilder
                         occupied.Add((position, 1.1f));
                         break;
                     case 'O':
-                        SpriteRenderer barrel = PlaceSprite("Obstacle Barrel", "Obstacle_Barrel", position, 0, objects);
+                        SpriteRenderer barrel = PlaceSprite("Obstacle Barrel", theme.RoundObstacle, position, 0, objects);
                         barrel.gameObject.AddComponent<CircleCollider2D>().radius = 0.75f;
                         occupied.Add((position, 1.1f));
                         break;
@@ -332,12 +379,12 @@ public static class LevelBuilder
         int trampolineCount = BuildTrampolines(rows, cols, At, IsFloor, CellCenter, objects, occupied);
         int platformCount = BuildPlatforms(rows, cols, At, CellCenter, objects, occupied);
 
-        int decorCount = ScatterDecor(rows, cols, IsFloor, CellCenter, occupied, levelRoot.transform, StableSeed(mapPath));
+        int decorCount = ScatterDecor(rows, cols, IsFloor, CellCenter, occupied, levelRoot.transform, StableSeed(mapPath), theme);
 
         if (player == null)
             Debug.LogWarning($"[LevelBuilder] El mapa {mapPath} no tiene inicio 'S'.");
 
-        CreateCamera(player != null ? player.transform : null, floor);
+        CreateCamera(player != null ? player.transform : null, floor, theme.Background);
         CreateHud();
 
         return $"{levelSize.x}x{levelSize.y} u, {triangles.Count} diagonales, {outlines} contornos, {trampolineCount} trampolines, {platformCount} plataformas, {decorCount} adornos";
@@ -636,12 +683,11 @@ public static class LevelBuilder
 
     // ------------------------------------------------------------------ decoración automática
 
-    private static readonly string[] Flowers = { "Flower_White", "Flower_Pink", "Flower_Blue", "Flower_Orange" };
 
     /// <summary>Reparte flores y arbustos sobre los setos, más densos junto al camino (lo que ve la cámara).</summary>
     private static int ScatterDecor(int rows, int cols, System.Func<int, int, bool> isFloor,
         System.Func<int, int, Vector3> cellCenter, List<(Vector2 position, float radius)> occupied,
-        Transform levelRoot, int seed)
+        Transform levelRoot, int seed, Theme theme)
     {
         Transform parent = new GameObject("Decor").transform;
         parent.SetParent(levelRoot, false);
@@ -690,7 +736,7 @@ public static class LevelBuilder
             if (occupied.Any(o => (o.position - position).sqrMagnitude < (o.radius + radius + 0.08f) * (o.radius + radius + 0.08f)))
                 continue;
 
-            string sprite = bush ? "Bush_Flowers" : Flowers[random.Next(Flowers.Length)];
+            string sprite = bush ? theme.BigDecor : theme.SmallDecor[random.Next(theme.SmallDecor.Length)];
             SpriteRenderer renderer = PlaceSprite(bush ? "Bush" : "Flower", sprite, position, -5, parent);
             renderer.flipX = random.Next(2) == 0;
             occupied.Add((position, radius));
@@ -713,7 +759,7 @@ public static class LevelBuilder
 
     // ------------------------------------------------------------------ escena
 
-    private static void CreateCamera(Transform target, SpriteRenderer bounds)
+    private static void CreateCamera(Transform target, SpriteRenderer bounds, Color background)
     {
         GameObject cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
         cameraObject.tag = "MainCamera";
@@ -724,7 +770,7 @@ public static class LevelBuilder
         cam.orthographic = true;
         cam.orthographicSize = 6f;
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = HedgeColor;
+        cam.backgroundColor = background;
 
         Level01CameraBoundsFollow follow = cameraObject.AddComponent<Level01CameraBoundsFollow>();
         follow.Configure(target, cam, bounds, 0.18f);
@@ -830,7 +876,7 @@ public static class LevelBuilder
 
         tile.sprite = LoadSprite(spriteName);
         // Los setos completos chocan como celda entera; las diagonales usan triángulos exactos.
-        tile.colliderType = spriteName == "Tile_Hedge" ? Tile.ColliderType.Grid : Tile.ColliderType.None;
+        tile.colliderType = spriteName.Contains("_Diag_") ? Tile.ColliderType.None : Tile.ColliderType.Grid;
         tile.color = Color.white;
         EditorUtility.SetDirty(tile);
         return tile;
