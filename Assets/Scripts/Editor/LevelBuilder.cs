@@ -212,8 +212,12 @@ public static class LevelBuilder
     private static string SceneFor(string mapPath) =>
         $"{ScenesFolder}/{Path.GetFileNameWithoutExtension(mapPath)}.unity";
 
+    /// <summary>
+    /// Huella del mapa. Ignora el tipo de salto de línea (Git usa uno distinto en cada ordenador):
+    /// si no, el mismo mapa parecería cambiado y su escena se reconstruiría en cada equipo.
+    /// </summary>
     private static string MapHash(string mapPath) =>
-        Hash128.Compute($"v{BuilderVersion}|{File.ReadAllText(mapPath)}").ToString();
+        Hash128.Compute($"v{BuilderVersion}|{File.ReadAllText(mapPath).Replace("\r", "")}").ToString();
 
     private static bool NeedsBuild(string mapPath)
     {
