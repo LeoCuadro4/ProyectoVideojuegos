@@ -24,7 +24,9 @@ using UnityEngine.Tilemaps;
 ///      La plataforma va y viene por todo su riel (las = o ! pegadas al bloque de M).
 /// Las líneas que empiezan por ';' son comentarios.
 /// "@theme marine" (arena, arrecife, boyas) o "@theme snow" (nieve, hielo, muñecos) cambian la
-/// ambientación; sin directiva, jardín. "@barspeed 90" cambia la velocidad de las barras R/L (grados/s).
+/// ambientación; "@theme volcano" (ceniza, lava, rocas; el suelo I es obsidiana). Sin directiva, jardín.
+/// "@barspeed 90" cambia la velocidad de las barras R/L (grados/s) y "@platformspeed 3" la de las
+/// plataformas M (u/s).
 ///
 /// Las esquinas en escalera se convierten en diagonales con colisión exacta, el contorno
 /// oscuro se dibuja sobre la colisión real (lo que se ve es lo que choca) y la decoración
@@ -64,7 +66,7 @@ public static class LevelBuilder
     /// <summary>
     /// Ambientación visual de un nivel. Se elige con una línea "@theme nombre" en el mapa;
     /// sin ella se usa el jardín de siempre. Solo cambia sprites y colores, nunca la colisión.
-    /// Los sprites se generan con Tools/generate_marine_art.py y Tools/generate_snow_art.py.
+    /// Los sprites se generan con Tools/generate_marine_art.py, generate_snow_art.py y generate_volcano_art.py.
     /// </summary>
     private sealed class Theme
     {
@@ -75,6 +77,8 @@ public static class LevelBuilder
         public string BigDecor;
         public string[] SmallDecor;
         public Color Background;
+        public string SlipperyTile = "IceFloor";        // suelo resbaladizo 'I' (Tile .asset)
+        public string SlipperySprite = "Tile_IceFloor";
     }
 
     private static readonly Theme GardenTheme = new Theme
@@ -99,6 +103,15 @@ public static class LevelBuilder
         RoundObstacle = "Obstacle_Snowman", BigDecor = "Decor_Pine",
         SmallDecor = new[] { "Decor_Crystal", "Decor_SnowRock", "Decor_Snowflake", "Decor_Tuft" },
         Background = new Color32(122, 188, 230, 255),
+    };
+
+    private static readonly Theme VolcanoTheme = new Theme
+    {
+        WallTile = "Lava", WallSprite = "Tile_Lava", FloorSprite = "Floor_Ash",
+        RoundObstacle = "Obstacle_Boulder", BigDecor = "Decor_LavaRock",
+        SmallDecor = new[] { "Decor_Ember", "Decor_Smoke", "Decor_ObsidianShard", "Decor_Bubble" },
+        Background = new Color32(246, 112, 38, 255),
+        SlipperyTile = "Obsidian", SlipperySprite = "Tile_Obsidian",
     };
 
     /// <summary>Valor numérico de una directiva "@nombre valor" del mapa, o el valor por defecto.</summary>
@@ -128,6 +141,8 @@ public static class LevelBuilder
                 return MarineTheme;
             if (parts[1] == "snow")
                 return SnowTheme;
+            if (parts[1] == "volcano")
+                return VolcanoTheme;
             if (parts[1] != "garden")
                 Debug.LogWarning($"[LevelBuilder] Tema desconocido '{parts[1]}' en {mapPath}; se usa el jardín.");
         }
@@ -305,6 +320,7 @@ public static class LevelBuilder
         string[] directives = allLines.Where(l => l.TrimStart().StartsWith("@")).Select(l => l.Trim()).ToArray();
         Theme theme = ThemeFor(directives, mapPath);
         float barSpeed = DirectiveFloat(directives, "barspeed", DefaultRotatingBarSpeed, mapPath);
+        float platformSpeed = DirectiveFloat(directives, "platformspeed", DefaultPlatformSpeed, mapPath);
         string[] lines = allLines.Where(l => !l.TrimStart().StartsWith("@")).ToArray();
         int rows = lines.Length;
         int cols = lines.Max(l => l.Length);
@@ -359,7 +375,7 @@ public static class LevelBuilder
         }
 
         int outlines = BuildWallPhysicsAndOutline(walls, triangles);
-        int iceCount = BuildIce(rows, cols, At, levelRoot.transform);
+        int iceCount = BuildIce(rows, cols, At, levelRoot.transform, theme);
 
         // Objetos del nivel
         Transform objects = new GameObject("Objects").transform;
@@ -415,7 +431,7 @@ public static class LevelBuilder
         }
 
         int trampolineCount = BuildTrampolines(rows, cols, At, IsFloor, CellCenter, objects, occupied);
-        int platformCount = BuildPlatforms(rows, cols, At, CellCenter, objects, occupied);
+        int platformCount = BuildPlatforms(rows, cols, At, CellCenter, objects, occupied, platformSpeed);
 
         int decorCount = ScatterDecor(rows, cols, IsFloor, CellCenter, occupied, levelRoot.transform, StableSeed(mapPath), theme);
 
@@ -433,7 +449,8 @@ public static class LevelBuilder
     /// (= a los lados para moverse en horizontal, ! arriba y abajo para moverse en vertical).
     /// </summary>
     private static int BuildPlatforms(int rows, int cols, System.Func<int, int, char> at,
-        System.Func<int, int, Vector3> cellCenter, Transform parent, List<(Vector2 position, float radius)> occupied)
+        System.Func<int, int, Vector3> cellCenter, Transform parent, List<(Vector2 position, float radius)> occupied,
+        float speed)
     {
         bool[,] used = new bool[rows, cols];
         int count = 0;
@@ -479,7 +496,7 @@ public static class LevelBuilder
 
                 if (from != to)
                     CreateRail(from, to, horizontal ? size.x : size.y, parent);
-                CreatePlatform(center, size, from, to, parent);
+                CreatePlatform(center, size, from, to, parent, speed);
 
                 occupied.Add((center, Mathf.Max(size.x, size.y) * 0.5f));
                 count++;
@@ -534,7 +551,11 @@ public static class LevelBuilder
         bar.AddComponent<RotatingBar>().Configure(degreesPerSecond);
     }
 
-    private static void CreatePlatform(Vector2 center, Vector2 size, Vector2 from, Vector2 to, Transform parent)
+    // u/s de las plataformas móviles (el valor por defecto de MovingPlatform). Cada mapa: "@platformspeed 3".
+    private const float DefaultPlatformSpeed = 2f;
+
+    private static void CreatePlatform(Vector2 center, Vector2 size, Vector2 from, Vector2 to, Transform parent,
+        float speed)
     {
         GameObject platform = new GameObject("Moving Platform", typeof(SpriteRenderer));
         platform.transform.SetParent(parent, false);
@@ -550,7 +571,11 @@ public static class LevelBuilder
         body.bodyType = RigidbodyType2D.Kinematic;
         body.interpolation = RigidbodyInterpolation2D.Interpolate;
         platform.AddComponent<BoxCollider2D>().size = size;
-        platform.AddComponent<MovingPlatform>().Configure(from, to);
+        MovingPlatform mover = platform.AddComponent<MovingPlatform>();
+        mover.Configure(from, to);
+        SerializedObject serializedMover = new SerializedObject(mover);
+        serializedMover.FindProperty("speed").floatValue = speed;
+        serializedMover.ApplyModifiedPropertiesWithoutUndo();
     }
 
     /// <summary>
@@ -923,7 +948,7 @@ public static class LevelBuilder
     }
 
     /// <summary>Capa de hielo resbaladizo: un Tilemap sin colisión sobre el suelo, con IceZone.</summary>
-    private static int BuildIce(int rows, int cols, System.Func<int, int, char> at, Transform levelRoot)
+    private static int BuildIce(int rows, int cols, System.Func<int, int, char> at, Transform levelRoot, Theme theme)
     {
         int count = 0;
         Tilemap ice = null;
@@ -940,7 +965,7 @@ public static class LevelBuilder
                 ice = iceObject.GetComponent<Tilemap>();
                 iceObject.AddComponent<IceZone>();
             }
-            ice.SetTile(new Vector3Int(col, rows - 1 - row, 0), GetOrCreateTile("IceFloor", "Tile_IceFloor", false));
+            ice.SetTile(new Vector3Int(col, rows - 1 - row, 0), GetOrCreateTile(theme.SlipperyTile, theme.SlipperySprite, false));
             count++;
         }
         return count;

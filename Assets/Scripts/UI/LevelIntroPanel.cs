@@ -82,7 +82,13 @@ public sealed class LevelIntroPanel : MonoBehaviour
 
         Tilemap walls = FindTilemap("Walls");
         if (walls != null)
-            Add(entries, "PAREDES", "Si las tocas pierdes una vida y tu giro se invierte un momento.", FirstTileSprite(walls));
+        {
+            Sprite wallSprite = FirstTileSprite(walls);
+            bool lava = wallSprite != null && wallSprite.name.Contains("Lava");
+            Add(entries, lava ? "LAVA" : "PAREDES",
+                (lava ? "Quema: si la tocas" : "Si las tocas") + " pierdes una vida y tu giro se invierte un momento.",
+                wallSprite);
+        }
 
         // Obstáculos fijos (los crea el LevelBuilder con estos nombres).
         SpriteRenderer round = FindNamedRenderer("Obstacle Barrel");
@@ -102,7 +108,13 @@ public sealed class LevelIntroPanel : MonoBehaviour
 
         IceZone ice = FindAnyObjectByType<IceZone>();
         if (ice != null)
-            Add(entries, "HIELO", "Resbala: tardas en frenar y en cambiar de dirección.", FirstTileSprite(ice.GetComponent<Tilemap>()));
+        {
+            Sprite iceSprite = FirstTileSprite(ice.GetComponent<Tilemap>());
+            bool obsidian = iceSprite != null && iceSprite.name.Contains("Obsidian");
+            Add(entries, obsidian ? "OBSIDIANA" : "HIELO",
+                (obsidian ? "Pulida y resbaladiza" : "Resbala") + ": tardas en frenar y en cambiar de dirección.",
+                iceSprite);
+        }
 
         RotatingBar bar = FindAnyObjectByType<RotatingBar>();
         if (bar != null)
@@ -125,6 +137,7 @@ public sealed class LevelIntroPanel : MonoBehaviour
         string name = sprite != null ? sprite.name : "";
         if (name.Contains("Buoy")) return "BOYA";
         if (name.Contains("Snowman")) return "MUÑECO DE NIEVE";
+        if (name.Contains("Boulder")) return "ROCA VOLCÁNICA";
         return "BARRIL";
     }
 
