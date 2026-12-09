@@ -213,6 +213,33 @@ def make_decor():
     c.save("Bush_Flowers.png")
 
 
+# ------------------------------------------------------------------ trampolín
+def make_trampoline():
+    """Trampolín de 1,5 x 0,5 u. Abajo la base (contra la pared), arriba la almohadilla.
+
+    Se usa en modo Tiled con bordes de 24 px a izquierda y derecha: el tramo central
+    (144 px) se repite sin cortes porque las rayas (24 px) y los muelles (48 px) encajan.
+    """
+    c = Canvas(1.5, 0.5)
+    # Base
+    c.rrect(3, 50, 189, 60, 4, WOOD_DARK, INK, 3)
+    # Muelles en zigzag
+    for cx in (48, 96, 144):
+        pts = [(cx, 50)]
+        for k, y in enumerate(range(46, 29, -4)):
+            pts.append((cx + (7 if k % 2 == 0 else -7), y))
+        pts.append((cx, 30))
+        c.line(pts, INK, 4)
+    # Almohadilla amarilla con rayas rojas
+    c.rrect(4, 11, 188, 29, 8, YELLOW, INK, 3)
+    for x in range(24, 168, 24):
+        c.d.rectangle([*c.p(x, 11), *c.p(x + 12, 29)], fill=RED)
+    # Flechas blancas que indican hacia dónde rebota
+    for cx in (48, 96, 144):
+        c.line([(cx - 7, 24), (cx, 16), (cx + 7, 24)], WHITE, 3.5)
+    c.save("Trampoline.png")
+
+
 if __name__ == "__main__":
     make_floor()
     make_walls()
@@ -220,4 +247,5 @@ if __name__ == "__main__":
     make_helicopter()
     make_obstacles()
     make_decor()
+    make_trampoline()
     print("Sprites generados en", os.path.normpath(OUT))

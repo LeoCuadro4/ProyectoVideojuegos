@@ -81,7 +81,8 @@ public class PlayerCollision : MonoBehaviour
 
     private void HandleCollision(Collision2D collision)
     {
-        if (collision.contactCount == 0)
+        // Los trampolines no hacen daño: gestionan ellos mismos el rebote.
+        if (collision.contactCount == 0 || collision.collider.GetComponentInParent<Trampoline>() != null)
             return;
 
         Vector2 impactDirection =
@@ -120,8 +121,46 @@ public class PlayerCollision : MonoBehaviour
             StopCoroutine(reverseRotationRoutine);
         reverseRotationRoutine = StartCoroutine(ReverseRotationFor(reverseRotationDuration));
 
+        yield return MoveBack(direction, knockbackDistance);
+
+        float remainingColorTime =
+            Mathf.Max(0f, hitColorDuration - knockbackDuration);
+
+        yield return new WaitForSeconds(remainingColorTime);
+
+        if (spriteRenderer != null)
+            spriteRenderer.color = originalColor;
+
+        playerMovement.SetCanMove(true);
+        isColliding = false;
+    }
+
+    /// <summary>
+    /// Rebote sin daño (trampolines): empuja al helicóptero sin quitar vida ni teñirlo.
+    /// Devuelve false si ya estaba en medio de otro choque o rebote.
+    /// </summary>
+    public bool Bounce(Vector2 direction, float distance)
+    {
+        if (isColliding || (playerLives != null && playerLives.IsDefeated))
+            return false;
+
+        isColliding = true;
+        StartCoroutine(BounceEffect(direction.normalized, distance));
+        return true;
+    }
+
+    private IEnumerator BounceEffect(Vector2 direction, float distance)
+    {
+        playerMovement.SetCanMove(false);
+        yield return MoveBack(direction, distance);
+        playerMovement.SetCanMove(true);
+        isColliding = false;
+    }
+
+    private IEnumerator MoveBack(Vector2 direction, float distance)
+    {
         Vector2 startPosition = rb.position;
-        Vector2 targetPosition = startPosition + direction * knockbackDistance;
+        Vector2 targetPosition = startPosition + direction * distance;
 
         float elapsed = 0f;
 
@@ -139,17 +178,6 @@ public class PlayerCollision : MonoBehaviour
 
             yield return new WaitForFixedUpdate();
         }
-
-        float remainingColorTime =
-            Mathf.Max(0f, hitColorDuration - knockbackDuration);
-
-        yield return new WaitForSeconds(remainingColorTime);
-
-        if (spriteRenderer != null)
-            spriteRenderer.color = originalColor;
-
-        playerMovement.SetCanMove(true);
-        isColliding = false;
     }
 
     private IEnumerator ReverseRotationFor(float duration)

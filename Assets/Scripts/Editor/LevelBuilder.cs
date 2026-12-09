@@ -14,6 +14,8 @@ using UnityEngine.Tilemaps;
 ///   #  seto (pared)          .  suelo
 ///   S  inicio (helicóptero)  G  meta
 ///   D  señal en rombo (obstáculo)   O  barril (obstáculo)
+///   T  trampolín: casillas de suelo junto a una pared; varias T seguidas forman uno más largo.
+///      Mira hacia el lado contrario a la pared e invierte el sentido de giro del helicóptero.
 /// Las líneas que empiezan por ';' son comentarios.
 ///
 /// Las esquinas en escalera se convierten en diagonales con colisión exacta, el contorno
@@ -44,7 +46,7 @@ public static class LevelBuilder
     private const string LineMaterialPath =
         "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Unlit-Default.mat";
 
-    private const string FloorChars = ".SGDO";
+    private const string FloorChars = ".SGDOT";
 
     private static readonly Color HedgeColor = new Color32(118, 196, 74, 255);
     private static readonly Color InkColor = new Color32(74, 46, 32, 255);
@@ -307,6 +309,8 @@ public static class LevelBuilder
             }
         }
 
+        int trampolineCount = BuildTrampolines(rows, cols, At, IsFloor, CellCenter, objects, occupied);
+
         int decorCount = ScatterDecor(rows, cols, IsFloor, CellCenter, occupied, levelRoot.transform, StableSeed(mapPath));
 
         if (player == null)
@@ -315,7 +319,77 @@ public static class LevelBuilder
         CreateCamera(player != null ? player.transform : null, floor);
         CreateHud();
 
-        return $"{levelSize.x}x{levelSize.y} u, {triangles.Count} diagonales, {outlines} contornos, {decorCount} adornos";
+        return $"{levelSize.x}x{levelSize.y} u, {triangles.Count} diagonales, {outlines} contornos, {trampolineCount} trampolines, {decorCount} adornos";
+    }
+
+    /// <summary>
+    /// Une las T seguidas pegadas a la misma pared en un solo trampolín que mira hacia el pasillo.
+    /// </summary>
+    private static int BuildTrampolines(int rows, int cols, System.Func<int, int, char> at,
+        System.Func<int, int, bool> isFloor, System.Func<int, int, Vector3> cellCenter, Transform parent,
+        List<(Vector2 position, float radius)> occupied)
+    {
+        bool[,] used = new bool[rows, cols];
+        Sprite sprite = LoadSprite("Trampoline");
+        int count = 0;
+
+        for (int row = 0; row < rows; row++)
+        {
+            for (int col = 0; col < cols; col++)
+            {
+                if (at(col, row) != 'T' || used[row, col])
+                    continue;
+
+                // Dirección de la pared en el mapa (las filas crecen hacia abajo).
+                Vector2Int wall;
+                if (!isFloor(col, row + 1)) wall = new Vector2Int(0, 1);
+                else if (!isFloor(col, row - 1)) wall = new Vector2Int(0, -1);
+                else if (!isFloor(col - 1, row)) wall = new Vector2Int(-1, 0);
+                else if (!isFloor(col + 1, row)) wall = new Vector2Int(1, 0);
+                else
+                {
+                    Debug.LogWarning($"[LevelBuilder] Trampolín sin pared al lado en columna {col}, fila {row}: se ignora.");
+                    used[row, col] = true;
+                    continue;
+                }
+
+                Vector2Int step = wall.x == 0 ? new Vector2Int(1, 0) : new Vector2Int(0, 1);
+                int length = 0;
+                for (int c = col, r = row;
+                     r < rows && c < cols && at(c, r) == 'T' && !used[r, c] && !isFloor(c + wall.x, r + wall.y);
+                     c += step.x, r += step.y)
+                {
+                    used[r, c] = true;
+                    length++;
+                }
+
+                Vector3 center = (cellCenter(col, row) +
+                                  cellCenter(col + step.x * (length - 1), row + step.y * (length - 1))) / 2f;
+                Vector2 facing = new Vector2(-wall.x, wall.y); // en el mundo, el eje Y va hacia arriba
+                Vector2 size = new Vector2(length * Cell, Cell);
+
+                GameObject trampoline = new GameObject("Trampoline");
+                trampoline.transform.SetParent(parent, false);
+                trampoline.transform.position = center;
+                trampoline.transform.rotation = Quaternion.Euler(0f, 0f, Vector2.SignedAngle(Vector2.up, facing));
+                trampoline.AddComponent<BoxCollider2D>().size = size;
+
+                GameObject visual = new GameObject("Visual", typeof(SpriteRenderer));
+                visual.transform.SetParent(trampoline.transform, false);
+                SpriteRenderer renderer = visual.GetComponent<SpriteRenderer>();
+                renderer.sprite = sprite;
+                renderer.drawMode = SpriteDrawMode.Tiled;
+                renderer.tileMode = SpriteTileMode.Continuous;
+                renderer.size = size;
+                renderer.sortingOrder = 2;
+
+                trampoline.AddComponent<Trampoline>();
+                occupied.Add((center, size.x * 0.5f));
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private static Corner DetectCorner(int col, int row, System.Func<int, int, bool> isFloor)
@@ -592,7 +666,8 @@ public static class LevelBuilder
                 continue;
 
             string file = Path.GetFileName(path);
-            bool fullRect = file.StartsWith("Tile_") || file.StartsWith("Floor_");
+            bool trampoline = file == "Trampoline.png";
+            bool fullRect = file.StartsWith("Tile_") || file.StartsWith("Floor_") || trampoline;
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Single;
             importer.spritePixelsPerUnit = PixelsPerUnit;
@@ -605,6 +680,8 @@ public static class LevelBuilder
             TextureImporterSettings settings = new TextureImporterSettings();
             importer.ReadTextureSettings(settings);
             settings.spriteMeshType = fullRect ? SpriteMeshType.FullRect : SpriteMeshType.Tight;
+            // El trampolín se estira en modo Tiled: los extremos (24 px) no se repiten.
+            settings.spriteBorder = trampoline ? new Vector4(24f, 0f, 24f, 0f) : Vector4.zero;
             settings.spriteAlignment = (int)SpriteAlignment.Center;
             settings.spriteGenerateFallbackPhysicsShape = false;
             importer.SetTextureSettings(settings);
