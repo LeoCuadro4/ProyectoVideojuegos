@@ -401,7 +401,9 @@ public sealed class MainMenuController : MonoBehaviour
             new Vector2(-330f, -87f), new Vector2(286f, 138f), Green, () => LoadLevel("Level04"));
         SetButtonFontSize(levelFour, 23f);
 
-        CreateLockedLevel(page, 5, new Vector2(0f, -87f));
+        Button levelFive = CreateButton(page, "Level 5 Button", "NIVEL 05\nJUGAR", "5",
+            new Vector2(0f, -87f), new Vector2(286f, 138f), Green, () => LoadLevel("Level05"));
+        SetButtonFontSize(levelFive, 23f);
         CreateLockedLevel(page, 6, new Vector2(330f, -87f));
 
         Button back = CreateButton(page, "Levels Back Button", "VOLVER", "<", new Vector2(0f, -329f),

@@ -20,7 +20,8 @@ using UnityEngine.Tilemaps;
 ///   =  riel horizontal     !  riel vertical
 ///      La plataforma va y viene por todo su riel (las = o ! pegadas al bloque de M).
 /// Las líneas que empiezan por ';' son comentarios.
-/// "@theme marine" cambia la ambientación (arena, arrecife, boyas); sin ella, jardín.
+/// "@theme marine" (arena, arrecife, boyas) o "@theme snow" (nieve, hielo, muñecos) cambian la
+/// ambientación; sin directiva, jardín.
 ///
 /// Las esquinas en escalera se convierten en diagonales con colisión exacta, el contorno
 /// oscuro se dibuja sobre la colisión real (lo que se ve es lo que choca) y la decoración
@@ -60,7 +61,7 @@ public static class LevelBuilder
     /// <summary>
     /// Ambientación visual de un nivel. Se elige con una línea "@theme nombre" en el mapa;
     /// sin ella se usa el jardín de siempre. Solo cambia sprites y colores, nunca la colisión.
-    /// Los sprites marinos se generan con Tools/generate_marine_art.py.
+    /// Los sprites se generan con Tools/generate_marine_art.py y Tools/generate_snow_art.py.
     /// </summary>
     private sealed class Theme
     {
@@ -89,6 +90,14 @@ public static class LevelBuilder
         Background = new Color32(56, 184, 196, 255),
     };
 
+    private static readonly Theme SnowTheme = new Theme
+    {
+        WallTile = "Ice", WallSprite = "Tile_Ice", FloorSprite = "Floor_Snow",
+        RoundObstacle = "Obstacle_Snowman", BigDecor = "Decor_Pine",
+        SmallDecor = new[] { "Decor_Crystal", "Decor_SnowRock", "Decor_Snowflake", "Decor_Tuft" },
+        Background = new Color32(122, 188, 230, 255),
+    };
+
     private static Theme ThemeFor(IEnumerable<string> directives, string mapPath)
     {
         foreach (string directive in directives)
@@ -98,6 +107,8 @@ public static class LevelBuilder
                 continue;
             if (parts[1] == "marine")
                 return MarineTheme;
+            if (parts[1] == "snow")
+                return SnowTheme;
             if (parts[1] != "garden")
                 Debug.LogWarning($"[LevelBuilder] Tema desconocido '{parts[1]}' en {mapPath}; se usa el jardín.");
         }
