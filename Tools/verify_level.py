@@ -7,6 +7,10 @@ las posiciones alcanzables en cada instante del giro y dice si se llega a la met
 - Paredes, rombos y barriles no se pueden tocar.
 - Los trampolines (T) sí: empujan 0,6 u hacia donde miran e invierten el giro.
 - El helicóptero empieza girando en sentido horario, como en el juego.
+- Las cintas (> < ^ v) empujan 2,75 u/s según la casilla donde está el centro del helicóptero.
+- Las plataformas (M sobre un riel = o !) van y vienen como MovingPlatform: salen hacia la
+  derecha o hacia abajo, a @platformspeed u/s, y esperan 0,4 s en cada extremo. Tocarlas es chocar.
+- No se simulan las barras giratorias (R L) ni el deslizamiento del hielo (I).
 
 Hace tres pruebas:
   1. exacta;
@@ -33,7 +37,11 @@ RADIUS = 0.12       # radio de la cápsula
 MARGIN = 0.06       # holgura extra: cubre lo que pasa entre dos pasos de la simulación
 BOUNCE = 0.6        # Trampoline.bounceDistance
 COOLDOWN = 6        # pasos tras un rebote en los que los trampolines no actúan (0,3 s)
-FLOOR = set(".SGDOTM=!IRL<>^v")  # no se simulan: plataformas (M = !), deslizamiento del hielo (I) ni barras giratorias (R L)
+FLOOR = set(".SGDOTM=!IRL<>^v")  # las plataformas y las cintas se añaden aparte; hielo (I) y barras (R L) no se simulan
+BELT_SPEED = 2.75   # ConveyorZone.speed (u/s)
+BELTS = {">": (1, 0), "<": (-1, 0), "^": (0, -1), "v": (0, 1)}   # y hacia abajo
+PLATFORM_PAUSE = 0.4
+MAX_TIME = 90.0     # con piezas móviles no hay estado fijo: se explora hasta este tiempo
 CLOCKWISE = -1      # en la simulación (y hacia abajo) +1 es antihorario en pantalla
 
 
@@ -228,6 +236,74 @@ def blocked_by_phase(occ, W, H, phases, margin, border=True):
     return result
 
 
+# ------------------------------------------------------------------ piezas móviles
+
+def directive(directives, name, default):
+    for line in directives:
+        parts = line.split()
+        if parts[0].lower() == "@" + name and len(parts) > 1:
+            return float(parts[1])
+    return default
+
+
+def build_belts(grid, H):
+    """Mapa de bits de cada dirección de cinta."""
+    belts = {}
+    full = (1 << SUB) - 1
+    for r, line in enumerate(grid):
+        for c, ch in enumerate(line):
+            if ch in BELTS:
+                rows = belts.setdefault(BELTS[ch], [0] * H)
+                for sy in range(SUB):
+                    rows[r * SUB + sy] |= full << (c * SUB)
+    return belts
+
+
+def build_platforms(grid, H, speed):
+    """Como LevelBuilder.BuildPlatforms: (mapa de bits en su sitio inicial, eje, desplazamiento por paso)."""
+    rows, cols = len(grid), len(grid[0])
+    at = lambda c, r: grid[r][c] if 0 <= r < rows and 0 <= c < cols else "#"
+    used, result = set(), []
+    for row in range(rows):
+        for col in range(cols):
+            if at(col, row) != "M" or (col, row) in used:
+                continue
+            c1 = col
+            while at(c1 + 1, row) == "M": c1 += 1
+            r1 = row
+            while all(at(c, r1 + 1) == "M" for c in range(col, c1 + 1)): r1 += 1
+            used |= {(c, r) for r in range(row, r1 + 1) for c in range(col, c1 + 1)}
+            def run(c, r, dc, dr, ch):
+                n = 0
+                while at(c + dc * (n + 1), r + dr * (n + 1)) == ch: n += 1
+                return n
+            left = max(run(col, r, -1, 0, "=") for r in range(row, r1 + 1))
+            right = max(run(c1, r, 1, 0, "=") for r in range(row, r1 + 1))
+            up = max(run(c, row, 0, -1, "!") for c in range(col, c1 + 1))
+            down = max(run(c, r1, 0, 1, "!") for c in range(col, c1 + 1))
+            horizontal = left + right > 0
+            lo, hi = (-left, right) if horizontal else (-up, down)
+            # MovingPlatform: sale del centro hacia B (derecha / abajo), con FixedUpdate de 0,02 s
+            pos, towards, pause, offsets = 0.0, 1, 0.0, []
+            fixed = 0.02
+            for i in range(int(MAX_TIME / fixed) + 1):
+                if i % round(DT / fixed) == 0:
+                    offsets.append(round(pos / RES))
+                if pause > 0:
+                    pause -= fixed
+                    continue
+                target = (hi if towards > 0 else lo) * CELL
+                step = speed * fixed
+                pos = target if abs(target - pos) <= step else pos + step * (1 if target > pos else -1)
+                if abs(target - pos) < 0.01:
+                    towards, pause = -towards, PLATFORM_PAUSE
+            bits = [0] * H
+            for r in range(row * SUB, (r1 + 1) * SUB):
+                bits[r] = ((1 << ((c1 - col + 1) * SUB)) - 1) << (col * SUB)
+            result.append((bits, horizontal, offsets))
+    return result
+
+
 # ------------------------------------------------------------------ búsqueda
 
 def find(grid, ch):
@@ -238,9 +314,15 @@ def find(grid, ch):
     return None
 
 
-def solve(grid, walls, springs, W, H):
-    """walls[k]: posiciones prohibidas; springs: [(bloqueo por fase, empuje)]. Devuelve segundos o None."""
+def solve(grid, walls, springs, W, H, platforms=(), belts=None):
+    """walls[k]: posiciones prohibidas; springs: [(bloqueo por fase, empuje)];
+    platforms: [(bloqueo por fase, horizontal, desplazamientos)]; belts: {empuje: mapa}. Devuelve segundos o None."""
     mask = (1 << W) - 1
+    belts = belts or {}
+    moving = bool(platforms or belts)
+    no_belt = [mask] * H
+    for rows in belts.values():
+        no_belt = [a & ~b for a, b in zip(no_belt, rows)]
     phases = len(walls)
     step = round(SPEED * DT / RES)
     diag = round(SPEED * DT / RES / math.sqrt(2))
@@ -268,15 +350,25 @@ def solve(grid, walls, springs, W, H):
     current[(0, CLOCKWISE, 0)][sy] = 1 << sx
     seen = {}
     quiet, t = 0, 0
-    while quiet < 2 * phases and t < 20000 and current:
+    limit = int(MAX_TIME / DT) if moving else 20000
+    while (moving or quiet < 2 * phases) and t < limit and current:
         t += 1
+        push = math.floor(BELT_SPEED / RES * DT * t) - math.floor(BELT_SPEED / RES * DT * (t - 1))
         nxt = {}
         for (k, d, cd), rows in current.items():
             nk = (k + d) % phases
+            solid = walls[nk]
+            for pb, horizontal, offsets in platforms:
+                o = offsets[min(t, len(offsets) - 1)]
+                solid = orr(solid, shift(pb[nk], o if horizontal else 0, 0 if horizontal else o, W, mask))
+            parts = [((0, 0), [a & b for a, b in zip(rows, no_belt)] if belts else rows)]
+            parts += [((bx * push, by * push), [a & b for a, b in zip(rows, bm)]) for (bx, by), bm in belts.items()]
             reach = [0] * H
-            for dx, dy in moves:
-                reach = orr(reach, shift(rows, dx, dy, W, mask))
-            reach = [a & ~b for a, b in zip(reach, walls[nk])]
+            for (px, py), part in parts:
+                if any(part):
+                    for dx, dy in moves:
+                        reach = orr(reach, shift(part, dx + px, dy + py, W, mask))
+            reach = [a & ~b for a, b in zip(reach, solid)]
             if cd > 0:   # recién rebotado: el trampolín no vuelve a actuar todavía
                 nxt[(nk, d, cd - 1)] = orr(nxt.get((nk, d, cd - 1), [0] * H), reach)
                 continue
@@ -286,7 +378,7 @@ def solve(grid, walls, springs, W, H):
                 hit = [a & b for a, b in zip(reach, blocked[nk])]
                 if any(hit):
                     pushed = shift(hit, px, py, W, mask)
-                    pushed = [a & ~b for a, b in zip(pushed, walls[nk])]
+                    pushed = [a & ~b for a, b in zip(pushed, solid)]
                     key = (nk, -d, COOLDOWN)
                     nxt[key] = orr(nxt.get(key, [0] * H), pushed)
         grew = False
@@ -334,12 +426,17 @@ def main():
         save_png(grid, directives, sys.argv[sys.argv.index("--png") + 1])
     occ, springs, W, H = build_occupancy(grid, directives)
     phases = round(180 / (TURN * DT))
+    belts = build_belts(grid, H)
+    platforms = build_platforms(grid, H, directive(directives, "platformspeed", 2.0))
+    if belts or platforms:
+        print(f"  (simula {len(platforms)} plataformas y {sum(1 for l in grid for ch in l if ch in BELTS)} casillas de cinta)")
 
     ok = True
     for label, margin in (("exacto", MARGIN), ("con margen de error 0,25 u", 0.25)):
         walls = blocked_by_phase(occ, W, H, phases, margin)
         spring_maps = [(blocked_by_phase(bits, W, H, phases, margin, border=False), push) for bits, push in springs]
-        time = solve(grid, walls, spring_maps, W, H)
+        plat_maps = [(blocked_by_phase(bits, W, H, phases, margin, border=False), hz, offs) for bits, hz, offs in platforms]
+        time = solve(grid, walls, spring_maps, W, H, plat_maps, belts)
         if time is None:
             ok = False
             print(f"  [{label}] IMPOSIBLE: no se llega a la meta")
@@ -350,7 +447,8 @@ def main():
         all_walls = list(occ)
         for bits, _ in springs:
             all_walls = orr(all_walls, bits)
-        time = solve(grid, blocked_by_phase(all_walls, W, H, phases, 0.25), [], W, H)
+        plat_maps = [(blocked_by_phase(bits, W, H, phases, 0.25, border=False), hz, offs) for bits, hz, offs in platforms]
+        time = solve(grid, blocked_by_phase(all_walls, W, H, phases, 0.25), [], W, H, plat_maps, belts)
         if time is None:
             print("  [sin tocar trampolines, margen 0,25 u] imposible: los trampolines son necesarios")
         else:
