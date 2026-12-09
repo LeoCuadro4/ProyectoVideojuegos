@@ -277,7 +277,9 @@ public sealed class MainMenuController : MonoBehaviour
             new Vector2(0f, 92f), new Vector2(286f, 138f), Green, () => LoadLevel("Level02"));
         SetButtonFontSize(levelTwo, 23f);
 
-        CreateLockedLevel(page, 3, new Vector2(330f, 92f));
+        Button levelThree = CreateButton(page, "Level 3 Button", "NIVEL 03\nJUGAR", "3",
+            new Vector2(330f, 92f), new Vector2(286f, 138f), Green, () => LoadLevel("Level03"));
+        SetButtonFontSize(levelThree, 23f);
         CreateLockedLevel(page, 4, new Vector2(-330f, -87f));
         CreateLockedLevel(page, 5, new Vector2(0f, -87f));
         CreateLockedLevel(page, 6, new Vector2(330f, -87f));
