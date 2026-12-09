@@ -375,45 +375,47 @@ public sealed class MainMenuController : MonoBehaviour
         }
     }
 
+    // Selector de niveles: cuadrícula de 3 x 3. Cada nivel se puede jugar en cuanto su escena
+    // (Assets/Levels/LevelNN.txt -> LevelNN.unity) está en las escenas del juego; si no, sale bloqueado.
+    private const int LevelCount = 9;
+    private static readonly Vector2 LevelCardSize = new Vector2(286f, 128f);
+
     private void BuildLevelPage(RectTransform page)
     {
         BuildPageHeader(page, "SELECCIONAR NIVEL", "UNA RUTA NUEVA TE ESPERA");
-        CreatePanel("Level Card Backplate", page, new Vector2(0f, 12f), new Vector2(1030f, 386f),
+        CreatePanel("Level Card Backplate", page, new Vector2(0f, -24f), new Vector2(1030f, 500f),
             new Color32(255, 242, 214, 235), new Color32(255, 250, 236, 235));
 
-        Button levelOne = CreateButton(page, "Level 1 Button", "NIVEL 01\nJUGAR", "1",
-            new Vector2(-330f, 92f), new Vector2(286f, 138f), Green, LoadLevel01);
-        SetButtonFontSize(levelOne, 23f);
+        Button firstLevel = null;
+        for (int level = 1; level <= LevelCount; level++)
+        {
+            int index = level - 1;
+            Vector2 position = new Vector2(-330f + 330f * (index % 3), 138f - 162f * (index / 3));
+            string sceneName = "Level" + level.ToString("00");
+            if (!Application.CanStreamedLevelBeLoaded(sceneName))
+            {
+                CreateLockedLevel(page, level, position);
+                continue;
+            }
 
-        Button levelTwo = CreateButton(page, "Level 2 Button", "NIVEL 02\nJUGAR", "2",
-            new Vector2(0f, 92f), new Vector2(286f, 138f), Green, () => LoadLevel("Level02"));
-        SetButtonFontSize(levelTwo, 23f);
-
-        Button levelThree = CreateButton(page, "Level 3 Button", "NIVEL 03\nJUGAR", "3",
-            new Vector2(330f, 92f), new Vector2(286f, 138f), Green, () => LoadLevel("Level03"));
-        SetButtonFontSize(levelThree, 23f);
-
-        Button levelFour = CreateButton(page, "Level 4 Button", "NIVEL 04\nJUGAR", "4",
-            new Vector2(-330f, -87f), new Vector2(286f, 138f), Green, () => LoadLevel("Level04"));
-        SetButtonFontSize(levelFour, 23f);
-
-        Button levelFive = CreateButton(page, "Level 5 Button", "NIVEL 05\nJUGAR", "5",
-            new Vector2(0f, -87f), new Vector2(286f, 138f), Green, () => LoadLevel("Level05"));
-        SetButtonFontSize(levelFive, 23f);
-        Button levelSix = CreateButton(page, "Level 6 Button", "NIVEL 06\nJUGAR", "6",
-            new Vector2(330f, -87f), new Vector2(286f, 138f), Red, () => LoadLevel("Level06"));
-        SetButtonFontSize(levelSix, 23f);
+            // Del 1 al 5 en verde; del 6 en adelante en rojo (los más difíciles).
+            Button button = CreateButton(page, $"Level {level} Button", $"NIVEL {level:00}\nJUGAR",
+                level.ToString(), position, LevelCardSize, level <= 5 ? Green : Red, () => LoadLevel(sceneName));
+            SetButtonFontSize(button, 23f);
+            if (firstLevel == null)
+                firstLevel = button;
+        }
 
         Button back = CreateButton(page, "Levels Back Button", "VOLVER", "<", new Vector2(0f, -329f),
             new Vector2(260f, 62f), Blue, () => ShowPage(mainPage, FirstSelectable(mainPage)));
         SetButtonFontSize(back, 20f);
-        EventSystem.current?.SetSelectedGameObject(levelOne.gameObject);
+        EventSystem.current?.SetSelectedGameObject((firstLevel != null ? firstLevel : back).gameObject);
     }
 
     private void CreateLockedLevel(RectTransform page, int level, Vector2 position)
     {
         Button locked = CreateButton(page, "Locked Level " + level, "NIVEL " + level.ToString("00") + "\nBLOQUEADO", "-",
-            position, new Vector2(286f, 138f), Locked, null);
+            position, LevelCardSize, Locked, null);
         locked.interactable = false;
         SetButtonFontSize(locked, 19f);
         foreach (Text label in locked.GetComponentsInChildren<Text>())
@@ -424,7 +426,7 @@ public sealed class MainMenuController : MonoBehaviour
         }
 
         Image padlock = CreateImage("Padlock", locked.transform, CreatePadlockSprite(), Color.white,
-            new Vector2(-286f * 0.39f, 0f), new Vector2(34f, 42f));
+            new Vector2(-LevelCardSize.x * 0.39f, 0f), new Vector2(34f, 42f));
         padlock.preserveAspect = true;
     }
 
