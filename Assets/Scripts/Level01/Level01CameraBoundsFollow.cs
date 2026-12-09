@@ -18,12 +18,17 @@ public sealed class Level01CameraBoundsFollow : MonoBehaviour
     [SerializeField, Min(0.01f)] private float lookAheadSmoothTime = 0.4f;
     [Tooltip("Velocidad mínima (unidades/s) para considerar que el helicóptero se está moviendo.")]
     [SerializeField, Min(0f)] private float lookAheadMinSpeed = 0.5f;
+    [Tooltip("Velocidad (unidades/s) a la que la anticipación llega a su distancia máxima.")]
+    [SerializeField, Min(0.01f)] private float lookAheadFullSpeed = 4f;
 
     private Vector3 velocity;
     private float fixedZ;
     private Vector3 lookAhead;
     private Vector3 lookAheadVelocity;
-    private Vector3 lastTargetPosition;
+    // Velocidad del helicóptero medida en los pasos de física (regulares), no en cada fotograma.
+    private Rigidbody2D targetBody;
+    private Vector2 lastPhysicsPosition;
+    private Vector2 physicsVelocity;
 
     private void Awake()
     {
@@ -36,6 +41,21 @@ public sealed class Level01CameraBoundsFollow : MonoBehaviour
     private void LateUpdate()
     {
         ApplyFollowStep(Time.deltaTime);
+    }
+
+    private void FixedUpdate()
+    {
+        if (target == null) return;
+        Vector2 position = PhysicsPosition();
+        physicsVelocity = (position - lastPhysicsPosition) / Time.fixedDeltaTime;
+        lastPhysicsPosition = position;
+    }
+
+    private Vector2 PhysicsPosition()
+    {
+        if (targetBody == null || targetBody.transform != target)
+            targetBody = target.GetComponent<Rigidbody2D>();
+        return targetBody != null ? targetBody.position : (Vector2)target.position;
     }
 
     public void Configure(Transform followTarget, Camera followCamera, SpriteRenderer boundsSource, float followSmoothTime)
@@ -67,7 +87,8 @@ public sealed class Level01CameraBoundsFollow : MonoBehaviour
         velocity = Vector3.zero;
         lookAhead = Vector3.zero;
         lookAheadVelocity = Vector3.zero;
-        lastTargetPosition = target.position;
+        physicsVelocity = Vector2.zero;
+        lastPhysicsPosition = PhysicsPosition();
         transform.position = GetBoundedTargetPosition(target.position);
     }
 
@@ -93,12 +114,13 @@ public sealed class Level01CameraBoundsFollow : MonoBehaviour
         // En pausa (timeScale = 0) deltaTime es 0: la anticipación se queda como está.
         if (deltaTime <= 0f) return;
 
-        Vector3 delta = target.position - lastTargetPosition;
-        lastTargetPosition = target.position;
-        delta.z = 0f;
-
-        bool isMoving = delta.magnitude / deltaTime >= lookAheadMinSpeed;
-        Vector3 desiredLookAhead = isMoving ? delta.normalized * lookAheadDistance : Vector3.zero;
+        // Proporcional a la velocidad (sin saltos de "me muevo / no me muevo"); un teletransporte
+        // (reaparecer) no la dispara porque se limita a la distancia máxima.
+        float speed = physicsVelocity.magnitude;
+        float amount = Mathf.Clamp01((speed - lookAheadMinSpeed) / Mathf.Max(0.01f, lookAheadFullSpeed - lookAheadMinSpeed));
+        Vector3 desiredLookAhead = speed > 0.0001f
+            ? (Vector3)(physicsVelocity / speed) * (lookAheadDistance * amount)
+            : Vector3.zero;
 
         lookAhead = Vector3.SmoothDamp(lookAhead, desiredLookAhead, ref lookAheadVelocity,
             lookAheadSmoothTime, Mathf.Infinity, deltaTime);

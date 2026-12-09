@@ -87,7 +87,9 @@ public sealed class MainMenuController : MonoBehaviour
 
     private void Awake()
     {
-        Application.targetFrameRate = 60;
+        // Fotogramas al ritmo del monitor: un límite fijo de 60 FPS frente a la física a 50 Hz daba tirones.
+        QualitySettings.vSyncCount = 1;
+        Application.targetFrameRate = -1;
         musicVolume = PlayerPrefs.GetFloat(MusicVolumeKey, 0.32f);
         sfxVolume = PlayerPrefs.GetFloat(SfxVolumeKey, 0.55f);
 
