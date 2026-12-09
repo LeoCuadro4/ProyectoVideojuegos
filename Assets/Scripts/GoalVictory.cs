@@ -1,11 +1,18 @@
+using System;
 using UnityEngine;
 
+/// <summary>
+/// Meta del nivel. Cuando el centro del helicóptero entra en ella, lo detiene y avisa
+/// (evento Reached) para que el HUD muestre la pantalla de victoria.
+/// </summary>
 public class GoalVictory : MonoBehaviour
 {
     public bool HasWon { get; private set; }
 
+    /// <summary>Se invoca una sola vez, al llegar a la meta.</summary>
+    public event Action Reached;
+
     private Collider2D goalCollider;
-    private GUIStyle victoryStyle;
 
     private void Awake()
     {
@@ -21,26 +28,30 @@ public class GoalVictory : MonoBehaviour
         if (player == null || goalCollider == null || !goalCollider.OverlapPoint(player.transform.position))
             return;
 
-        HasWon = true;
-    }
-
-    private void OnGUI()
-    {
-        if (!HasWon)
+        // Si acaba de perder la última vida, ya no cuenta como entrega.
+        PlayerLives lives = player.GetComponent<PlayerLives>();
+        if (lives != null && lives.IsDefeated)
             return;
 
-        if (victoryStyle == null)
-        {
-            victoryStyle = new GUIStyle(GUI.skin.label);
-            victoryStyle.alignment = TextAnchor.MiddleCenter;
-            victoryStyle.fontSize = Mathf.Clamp(Screen.height / 20, 24, 56);
-            victoryStyle.fontStyle = FontStyle.Bold;
-            victoryStyle.normal.textColor = Color.white;
-        }
+        HasWon = true;
+        StopPlayer(player);
+        Reached?.Invoke();
+    }
 
-        float width = Mathf.Min(520f, Screen.width - 32f);
-        Rect banner = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.1f, width, 88f);
-        GUI.Box(banner, GUIContent.none);
-        GUI.Label(banner, "¡Nivel completado!", victoryStyle);
+    /// <summary>El helicóptero se queda quieto sobre la meta: deja de moverse y de girar.</summary>
+    private static void StopPlayer(PlayerMovement player)
+    {
+        player.SetCanMove(false);
+
+        HelicopterRotation rotation = player.GetComponent<HelicopterRotation>();
+        if (rotation != null)
+            rotation.enabled = false;
+
+        Rigidbody2D body = player.GetComponent<Rigidbody2D>();
+        if (body != null)
+        {
+            body.linearVelocity = Vector2.zero;
+            body.angularVelocity = 0f;
+        }
     }
 }

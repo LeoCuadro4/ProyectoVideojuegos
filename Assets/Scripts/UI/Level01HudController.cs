@@ -17,7 +17,6 @@ public sealed class Level01HudController : MonoBehaviour
     [SerializeField] private Font pixelFont;
 
     private const string MainMenuScene = "MainMenu";
-    private const string LevelScene = "Level01";
 
     // Misma paleta que los niveles: crema con contorno marrón oscuro.
     private static readonly Color32 PanelColor = new Color32(255, 242, 214, 245);
@@ -30,6 +29,8 @@ public sealed class Level01HudController : MonoBehaviour
     private PlayerLives playerLives;
     private bool isPaused;
     private bool isDefeated;
+    private bool isFinished;
+    private GoalVictory goal;
     private float elapsedTime;
 
     private void Awake()
@@ -43,6 +44,10 @@ public sealed class Level01HudController : MonoBehaviour
 
     private void Start()
     {
+        goal = FindAnyObjectByType<GoalVictory>();
+        if (goal != null)
+            goal.Reached += OnGoalReached;
+
         // Los corazones muestran las vidas reales del helicóptero (si la escena lo tiene).
         playerLives = FindAnyObjectByType<PlayerLives>();
         if (playerLives == null)
@@ -53,8 +58,24 @@ public sealed class Level01HudController : MonoBehaviour
         UpdateHearts(playerLives.CurrentLives);
     }
 
+    private void OnGoalReached()
+    {
+        isFinished = true;
+        StartCoroutine(ShowVictoryAfterDelay());
+    }
+
+    private IEnumerator ShowVictoryAfterDelay()
+    {
+        // Un momento para ver el helicóptero posado sobre la meta.
+        yield return new WaitForSeconds(0.6f);
+        BuildVictoryPanel();
+    }
+
     private void OnDefeated()
     {
+        if (isFinished)
+            return;
+
         isDefeated = true;
         StartCoroutine(DefeatSequence(playerLives.transform.position));
     }
@@ -68,8 +89,8 @@ public sealed class Level01HudController : MonoBehaviour
 
     private void Update()
     {
-        // Tras perder no hay pausa y el cronómetro queda parado.
-        if (isDefeated)
+        // Tras perder o llegar a la meta no hay pausa y el cronómetro queda parado.
+        if (isDefeated || isFinished)
             return;
 
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
@@ -91,6 +112,8 @@ public sealed class Level01HudController : MonoBehaviour
     private void OnDestroy()
     {
         Time.timeScale = 1f;
+        if (goal != null)
+            goal.Reached -= OnGoalReached;
         if (playerLives != null)
         {
             playerLives.LivesChanged -= UpdateHearts;
@@ -204,6 +227,80 @@ public sealed class Level01HudController : MonoBehaviour
         pausePanel = overlay.gameObject;
     }
 
+    /// <summary>Panel de "entrega completada": tiempo, vidas restantes y botones para seguir.</summary>
+    private void BuildVictoryPanel()
+    {
+        RectTransform root = (RectTransform)canvas.transform;
+        GameObject overlay = new GameObject("Victory Overlay", typeof(RectTransform));
+        RectTransform overlayRect = (RectTransform)overlay.transform;
+        overlayRect.SetParent(root, false);
+        SetRect(overlayRect, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+        Image dimmer = CreateImage("Victory Dimmer", overlayRect, null);
+        dimmer.color = new Color32(40, 28, 20, 130);
+        dimmer.raycastTarget = true;
+        SetRect(dimmer.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+        Image panel = CreatePanel("Victory Panel", overlayRect, PanelColor);
+        SetRect(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(610f, 610f));
+        RectTransform panelRect = panel.rectTransform;
+
+        CreateText("Victory Title", panelRect, "¡ENTREGA\nCOMPLETADA!", 38, InkColor, TextAnchor.MiddleCenter,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -78f), new Vector2(-56f, 110f));
+        CreateText("Victory Time", panelRect, "TIEMPO  " + FormatTime(elapsedTime), 28, InkColor,
+            TextAnchor.MiddleCenter, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -168f),
+            new Vector2(-56f, 40f));
+
+        // Vidas con las que se llegó.
+        Sprite heart = CreateHeartSprite();
+        int lives = playerLives != null ? playerLives.CurrentLives : lifeHearts.Length;
+        Color lost = new Color32(120, 104, 96, 110);
+        for (int i = 0; i < lifeHearts.Length; i++)
+        {
+            Image heartImage = CreateImage("Victory Heart " + (i + 1), panelRect, heart);
+            heartImage.color = i < lives ? Color.white : lost;
+            SetRect(heartImage.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2((i - 1) * 56f, -222f), new Vector2(42f, 38f));
+        }
+
+        string nextLevel = NextLevelScene();
+        float y = 18f;
+        if (nextLevel != null)
+        {
+            CreateButton(panelRect, "Next Level Button", "SIGUIENTE NIVEL", new Vector2(0f, y),
+                new Color32(118, 196, 74, 255), () => LoadNextLevel(nextLevel));
+            y -= 88f;
+        }
+
+        CreateButton(panelRect, "Replay Button", "REPETIR NIVEL", new Vector2(0f, y),
+            new Color32(255, 176, 59, 255), RestartLevel);
+        CreateButton(panelRect, "Victory Menu Button", "MENÚ PRINCIPAL", new Vector2(0f, y - 88f),
+            new Color32(98, 176, 226, 255), ReturnToMenu);
+    }
+
+    /// <summary>Level01 -> Level02. Devuelve null si esa escena no está en el juego.</summary>
+    private static string NextLevelScene()
+    {
+        string current = SceneManager.GetActiveScene().name;
+        int digits = 0;
+        while (digits < current.Length && char.IsDigit(current[current.Length - 1 - digits]))
+            digits++;
+        if (digits == 0)
+            return null;
+
+        int number = int.Parse(current.Substring(current.Length - digits));
+        string next = current.Substring(0, current.Length - digits) + (number + 1).ToString(new string('0', digits));
+        return Application.CanStreamedLevelBeLoaded(next) ? next : null;
+    }
+
+    private void LoadNextLevel(string sceneName)
+    {
+        Vector3 focus = playerLives != null ? playerLives.transform.position
+            : goal != null ? goal.transform.position : Vector3.zero;
+        CircleTransition.CloseAndLoad(focus, sceneName);
+    }
+
     private Image CreatePanel(string objectName, Transform parent, Color fill)
     {
         Image image = CreateImage(objectName, parent, CreateFrameSprite());
@@ -297,7 +394,7 @@ public sealed class Level01HudController : MonoBehaviour
 
     private void PauseGame()
     {
-        if (isPaused || isDefeated)
+        if (isPaused || isDefeated || isFinished)
             return;
 
         isPaused = true;
@@ -318,7 +415,7 @@ public sealed class Level01HudController : MonoBehaviour
     {
         Time.timeScale = 1f;
         isPaused = false;
-        SceneManager.LoadScene(LevelScene);
+        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
     private void ReturnToMenu()
