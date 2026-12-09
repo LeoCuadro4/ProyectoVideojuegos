@@ -46,7 +46,17 @@ public sealed class MainMenuController : MonoBehaviour
     private RectTransform levelPage;
     private RectTransform optionsPage;
     private RectTransform creditsPage;
+    private RectTransform hangarPage;
     private RectTransform activePage;
+    private Image menuHelicopterBar;
+    private Text helicopterNameLabel;
+    private RectTransform hangarRotor;
+    private Image hangarHelicopterBar;
+    private Text hangarSkinName;
+    private Text hangarSkinCounter;
+    private Text hangarEquippedLabel;
+    private int hangarIndex;
+    private readonly Dictionary<int, Sprite> menuHelicopterSprites = new Dictionary<int, Sprite>();
     private RectTransform toastRoot;
     private CanvasGroup toastGroup;
     private Text toastText;
@@ -183,16 +193,19 @@ public sealed class MainMenuController : MonoBehaviour
         levelPage = CreatePage("Level Select Page");
         optionsPage = CreatePage("Options Page");
         creditsPage = CreatePage("Credits Page");
+        hangarPage = CreatePage("Hangar Page");
 
         BuildMainPage(mainPage);
         BuildLevelPage(levelPage);
         BuildOptionsPage(optionsPage);
         BuildCreditsPage(creditsPage);
+        BuildHangarPage(hangarPage);
 
         mainPage.gameObject.SetActive(true);
         levelPage.gameObject.SetActive(false);
         optionsPage.gameObject.SetActive(false);
         creditsPage.gameObject.SetActive(false);
+        hangarPage.gameObject.SetActive(false);
         activePage = mainPage;
         CanvasGroup mainGroup = mainPage.GetComponent<CanvasGroup>();
         mainGroup.alpha = 1f;
@@ -238,6 +251,8 @@ public sealed class MainMenuController : MonoBehaviour
         CreateText("Main Footer", page, "UN PEQUEÑO VIAJE DE GRANDES VUELOS", new Vector2(0f, -420f),
             new Vector2(680f, 30f), 14f, CreamLight, TextAnchor.MiddleCenter, true);
 
+        // La placa del helicóptero va la última: FirstSelectable(mainPage) debe seguir siendo JUGAR.
+        helicopterNameLabel.transform.parent.SetAsLastSibling();
         EventSystem.current?.SetSelectedGameObject(play.gameObject);
     }
 
@@ -252,15 +267,116 @@ public sealed class MainMenuController : MonoBehaviour
 
         // Igual que en el juego: toda la barra gira alrededor de la cabina.
         rotorRoot = CreateRect("Spinning Helicopter", helicopterRoot, Vector2.zero, new Vector2(364f, 78f));
-        Image bar = CreateImage("Helicopter Bar", rotorRoot, CreateHelicopterBarSprite(), Color.white, Vector2.zero,
-            new Vector2(364f, 78f));
-        bar.preserveAspect = true;
-        bar.raycastTarget = false;
+        menuHelicopterBar = CreateImage("Helicopter Bar", rotorRoot, MenuHelicopterSprite(HelicopterSkins.SelectedIndex),
+            Color.white, Vector2.zero, new Vector2(364f, 78f));
+        menuHelicopterBar.preserveAspect = true;
+        menuHelicopterBar.raycastTarget = false;
 
-        CreatePanel("Helicopter Name Tag", page, new Vector2(-347f, -186f), new Vector2(278f, 54f),
-            Cream, CreamLight);
-        CreateText("Helicopter Name", page, "MENSAJERO", new Vector2(-347f, -186f), new Vector2(266f, 44f),
-            22f, Ink, TextAnchor.MiddleCenter, true);
+        // La placa del nombre abre el HANGAR para elegir otro aspecto.
+        Button nameTag = CreateButton(page, "Helicopter Name Tag", HelicopterSkins.Selected.Name, ">",
+            new Vector2(-347f, -186f), new Vector2(278f, 54f), Cream, OpenHangar);
+        SetButtonFontSize(nameTag, 20f);
+        helicopterNameLabel = ButtonLabel(nameTag);
+    }
+
+    // ------------------------------------------------------------------ hangar (aspectos del helicóptero)
+
+    private void BuildHangarPage(RectTransform page)
+    {
+        BuildPageHeader(page, "HANGAR", "ELIGE EL ASPECTO DE TU HELICÓPTERO");
+        CreatePanel("Hangar Panel", page, new Vector2(0f, 14f), new Vector2(930f, 398f), Cream, CreamLight);
+
+        Image shadow = CreateImage("Hangar Helicopter Shadow", page, CreateCircleSprite(16),
+            new Color(0.29f, 0.18f, 0.12f, 0.12f), new Vector2(0f, 70f), new Vector2(200f, 200f));
+        shadow.raycastTarget = false;
+        hangarRotor = CreateRect("Hangar Spinning Helicopter", page, new Vector2(0f, 78f), new Vector2(364f, 78f));
+        hangarHelicopterBar = CreateImage("Hangar Helicopter Bar", hangarRotor,
+            MenuHelicopterSprite(HelicopterSkins.SelectedIndex), Color.white, Vector2.zero, new Vector2(364f, 78f));
+        hangarHelicopterBar.preserveAspect = true;
+        hangarHelicopterBar.raycastTarget = false;
+
+        Button previous = CreateButton(page, "Hangar Previous Button", "", "<", new Vector2(-355f, 78f),
+            new Vector2(96f, 96f), Orange, () => ShowHangarSkin(hangarIndex - 1));
+        CenterButtonIcon(previous);
+        Button next = CreateButton(page, "Hangar Next Button", "", ">", new Vector2(355f, 78f),
+            new Vector2(96f, 96f), Orange, () => ShowHangarSkin(hangarIndex + 1));
+        CenterButtonIcon(next);
+
+        hangarSkinName = CreateText("Hangar Skin Name", page, "", new Vector2(0f, -66f), new Vector2(600f, 50f),
+            34f, Ink, TextAnchor.MiddleCenter, true);
+        hangarSkinCounter = CreateText("Hangar Skin Counter", page, "", new Vector2(0f, -108f), new Vector2(300f, 30f),
+            16f, Muted, TextAnchor.MiddleCenter, false);
+        hangarEquippedLabel = CreateText("Hangar Equipped", page, "EQUIPADO", new Vector2(0f, -142f),
+            new Vector2(300f, 30f), 16f, Green, TextAnchor.MiddleCenter, true);
+
+        Button choose = CreateButton(page, "Hangar Choose Button", "ELEGIR", "+", new Vector2(-170f, -328f),
+            new Vector2(300f, 62f), Green, ChooseHangarSkin);
+        SetButtonFontSize(choose, 20f);
+        Button back = CreateButton(page, "Hangar Back Button", "VOLVER", "<", new Vector2(170f, -328f),
+            new Vector2(300f, 62f), Blue, () => ShowPage(mainPage, FirstSelectable(mainPage)));
+        SetButtonFontSize(back, 20f);
+
+        ShowHangarSkin(HelicopterSkins.SelectedIndex);
+    }
+
+    private void OpenHangar()
+    {
+        ShowHangarSkin(HelicopterSkins.SelectedIndex);
+        ShowPage(hangarPage, hangarPage.Find("Hangar Next Button")?.gameObject);
+    }
+
+    private void ShowHangarSkin(int index)
+    {
+        int count = HelicopterSkins.All.Length;
+        hangarIndex = ((index % count) + count) % count;
+        hangarHelicopterBar.sprite = MenuHelicopterSprite(hangarIndex);
+        hangarSkinName.text = HelicopterSkins.All[hangarIndex].Name;
+        hangarSkinCounter.text = (hangarIndex + 1) + " / " + count;
+        hangarEquippedLabel.gameObject.SetActive(hangarIndex == HelicopterSkins.SelectedIndex);
+    }
+
+    private void ChooseHangarSkin()
+    {
+        HelicopterSkins.SelectedIndex = hangarIndex;
+        menuHelicopterBar.sprite = MenuHelicopterSprite(hangarIndex);
+        helicopterNameLabel.text = HelicopterSkins.All[hangarIndex].Name;
+        hangarEquippedLabel.gameObject.SetActive(true);
+        ShowToast("HELICÓPTERO " + HelicopterSkins.All[hangarIndex].Name + " EQUIPADO");
+    }
+
+    private Sprite MenuHelicopterSprite(int index)
+    {
+        if (!menuHelicopterSprites.TryGetValue(index, out Sprite sprite) || sprite == null)
+        {
+            sprite = HelicopterSkins.CreateMenuSprite(index);
+            menuHelicopterSprites[index] = sprite;
+        }
+        return sprite;
+    }
+
+    private static Text ButtonLabel(Button button)
+    {
+        foreach (Text text in button.GetComponentsInChildren<Text>(true))
+            if (text.name.StartsWith("Button Label"))
+                return text;
+        return null;
+    }
+
+    /// <summary>Botones solo con icono (flechas): el icono va centrado y sin etiqueta.</summary>
+    private static void CenterButtonIcon(Button button)
+    {
+        foreach (Text text in button.GetComponentsInChildren<Text>(true))
+        {
+            if (text.name.StartsWith("Button Label"))
+            {
+                text.gameObject.SetActive(false);
+                continue;
+            }
+            RectTransform rect = text.rectTransform;
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(80f, 80f);
+            text.fontSize = 40;
+        }
     }
 
     private void BuildLevelPage(RectTransform page)
@@ -621,6 +737,8 @@ public sealed class MainMenuController : MonoBehaviour
         helicopterRoot.anchoredPosition = position;
         if (rotorRoot != null)
             rotorRoot.Rotate(0f, 0f, -60f * Time.unscaledDeltaTime);
+        if (hangarRotor != null && activePage == hangarPage)
+            hangarRotor.Rotate(0f, 0f, -60f * Time.unscaledDeltaTime);
     }
 
     private void AnimateDecorations()
@@ -1005,60 +1123,6 @@ public sealed class MainMenuController : MonoBehaviour
     }
 
     /// <summary>El helicóptero del juego visto desde arriba: barra azul, puntas rojas y cabina amarilla.</summary>
-    private Sprite CreateHelicopterBarSprite()
-    {
-        const int width = 520;
-        const int height = 112;
-        const float halfLength = 248f;
-        const float barRadius = 17f;
-        const float cabinRadius = 44f;
-        const float outline = 7f;
-        Color32 blue = new Color32(61, 139, 224, 255);
-        Color32 blueLight = new Color32(140, 194, 245, 255);
-        Color32 red = new Color32(242, 85, 75, 255);
-        Color32 yellow = new Color32(255, 201, 74, 255);
-        Color32 window = new Color32(217, 241, 255, 255);
-
-        Color32[] pixels = new Color32[width * height];
-        for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
-        {
-            float px = x + 0.5f - width / 2f, py = y + 0.5f - height / 2f;
-            float bar = new Vector2(Mathf.Max(Mathf.Abs(px) - (halfLength - barRadius), 0f), py).magnitude - barRadius;
-            float cabin = Mathf.Sqrt(px * px + py * py) - cabinRadius;
-            float distance = Mathf.Min(bar, cabin);
-            if (distance > 0.5f)
-                continue;
-
-            Color32 color;
-            if (cabin < -outline)
-            {
-                // Cabina con ventanilla.
-                float wx = px - 10f, wy = py - 10f;
-                color = wx * wx + wy * wy < 17f * 17f ? window : yellow;
-            }
-            else if (cabin < 0f || bar > -outline)
-            {
-                color = Ink;
-            }
-            else
-            {
-                color = Mathf.Abs(px) > halfLength - 58f ? red : py > 4f ? blueLight : blue;
-            }
-
-            color.a = (byte)(Mathf.Clamp01(0.5f - distance) * 255f);
-            pixels[y * width + x] = color;
-        }
-
-        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
-        texture.name = "Runtime Helicopter Bar";
-        texture.filterMode = FilterMode.Bilinear;
-        texture.wrapMode = TextureWrapMode.Clamp;
-        texture.SetPixels32(pixels);
-        texture.Apply(false, true);
-        return Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
-    }
-
     private Sprite CreateCircleSprite(int size)
     {
         // Círculo suave (sin dientes de pixel art); se dibuja a 4x para que escale bien.
