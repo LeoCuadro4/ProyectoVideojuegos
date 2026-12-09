@@ -184,7 +184,7 @@ public sealed class GameAudio : MonoBehaviour
                 string name = tile is Tile simple && simple.sprite != null ? simple.sprite.name : "";
                 if (name.Contains("Reef")) return Song.Marine;
                 if (name.Contains("Ice")) return Song.Snow;
-                if (name.Contains("Lava")) return Song.Volcano;
+                if (name.Contains("Lava") || name.Contains("Ruby")) return Song.Volcano; // carmesí: la más intensa
             }
         }
         return Song.Garden;

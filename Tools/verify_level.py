@@ -89,8 +89,7 @@ def parse_shapes(directives):
             facing = (dy, -dx)   # izquierda en pantalla (y hacia abajo)
             center = ((x1 + x2) / 2 + facing[0] * 0.25, (y1 + y2) / 2 + facing[1] * 0.25)
             springs.append((center, facing, length))
-        else:
-            print(f"  aviso: forma desconocida {parts[0]}")
+        # Otras directivas (@theme, @barspeed, @platformspeed...) no cambian la geometría.
     return walls, springs
 
 

@@ -24,7 +24,8 @@ using UnityEngine.Tilemaps;
 ///      La plataforma va y viene por todo su riel (las = o ! pegadas al bloque de M).
 /// Las líneas que empiezan por ';' son comentarios.
 /// "@theme marine" (arena, arrecife, boyas) o "@theme snow" (nieve, hielo, muñecos) cambian la
-/// ambientación; "@theme volcano" (ceniza, lava, rocas; el suelo I es obsidiana). Sin directiva, jardín.
+/// ambientación; "@theme volcano" (ceniza, lava, rocas; el suelo I es obsidiana); "@theme crimson"
+/// (losas granate, roca de rubí, esferas de cristal; el suelo I es cristal rojo). Sin directiva, jardín.
 /// "@barspeed 90" cambia la velocidad de las barras R/L (grados/s) y "@platformspeed 3" la de las
 /// plataformas M (u/s).
 ///
@@ -114,6 +115,16 @@ public static class LevelBuilder
         SlipperyTile = "Obsidian", SlipperySprite = "Tile_Obsidian",
     };
 
+    // Sprites: Tools/generate_crimson_art.py
+    private static readonly Theme CrimsonTheme = new Theme
+    {
+        WallTile = "Ruby", WallSprite = "Tile_Ruby", FloorSprite = "Floor_Garnet",
+        RoundObstacle = "Obstacle_Orb", BigDecor = "Decor_RubyCluster",
+        SmallDecor = new[] { "Decor_Mushroom", "Decor_Gem", "Decor_Pebble", "Decor_Spark" },
+        Background = new Color32(120, 18, 34, 255),
+        SlipperyTile = "RedGlass", SlipperySprite = "Tile_RedGlass",
+    };
+
     /// <summary>Valor numérico de una directiva "@nombre valor" del mapa, o el valor por defecto.</summary>
     private static float DirectiveFloat(IEnumerable<string> directives, string name, float fallback, string mapPath)
     {
@@ -143,6 +154,8 @@ public static class LevelBuilder
                 return SnowTheme;
             if (parts[1] == "volcano")
                 return VolcanoTheme;
+            if (parts[1] == "crimson")
+                return CrimsonTheme;
             if (parts[1] != "garden")
                 Debug.LogWarning($"[LevelBuilder] Tema desconocido '{parts[1]}' en {mapPath}; se usa el jardín.");
         }
