@@ -6,6 +6,7 @@ Reutiliza el lienzo y la paleta de generate_vector_art.py. Requiere Pillow.
 
   Floor_Snow.png              suelo transitable: nieve con montoncitos y huellas
   Tile_Ice.png (+ 4 Diag)     pared: hielo azul con grietas, rocas y copos
+  Tile_IceFloor.png           suelo resbaladizo (casillas I): hielo liso y brillante
   Obstacle_Snowman.png        obstáculo redondo (sustituye al barril, misma colisión)
   Decor_Pine.png              adorno grande (sustituye al arbusto)
   Decor_Crystal/SnowRock/Snowflake/Tuft.png   adornos pequeños (sustituyen a las flores)
@@ -26,6 +27,8 @@ SNOW_DOT = (196, 214, 234)
 ICE = (122, 188, 230)          # también es el color de fondo de la cámara (LevelBuilder)
 ICE_DARK = (88, 154, 206)
 ICE_LIGHT = (184, 226, 248)
+ICE_FLOOR = (198, 234, 252)
+ICE_SHINE = (236, 250, 255)
 ROCK = (122, 130, 150)
 ROCK_LIGHT = (160, 168, 186)
 PINE = (54, 132, 96)
@@ -81,6 +84,17 @@ def make_walls():
         ImageDraw.Draw(mask).polygon([(x * SS, y * SS) for x, y in tri], fill=255)
         c.img = Image.composite(c.img, Image.new("RGBA", c.img.size, (0, 0, 0, 0)), mask)
         c.save(f"Tile_Ice_Diag_{name}.png")
+
+
+def make_ice_floor():
+    # Hielo liso de 0,5 u, sin costuras (los brillos no tocan los bordes): se repite casilla a casilla.
+    c = Canvas(0.5)
+    c.rrect(0, 0, 64, 64, 0, ICE_FLOOR)
+    c.line([(10, 30), (26, 14)], ICE_SHINE, 4)
+    c.line([(18, 36), (30, 24)], ICE_SHINE, 2.5)
+    c.line([(38, 54), (54, 38)], ICE_SHINE, 4)
+    c.line([(44, 20), (50, 14)], ICE_LIGHT, 3)
+    c.save("Tile_IceFloor.png")
 
 
 # ------------------------------------------------------------------ obstáculo
@@ -152,6 +166,7 @@ def make_decor():
 if __name__ == "__main__":
     make_floor()
     make_walls()
+    make_ice_floor()
     make_snowman()
     make_decor()
     print("Sprites de nieve generados en", os.path.normpath(OUT))

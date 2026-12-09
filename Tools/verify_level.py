@@ -33,7 +33,7 @@ RADIUS = 0.12       # radio de la cápsula
 MARGIN = 0.06       # holgura extra: cubre lo que pasa entre dos pasos de la simulación
 BOUNCE = 0.6        # Trampoline.bounceDistance
 COOLDOWN = 6        # pasos tras un rebote en los que los trampolines no actúan (0,3 s)
-FLOOR = set(".SGDOTM=!")  # las plataformas móviles (M = !) no se simulan
+FLOOR = set(".SGDOTM=!IRL")  # no se simulan: plataformas (M = !), deslizamiento del hielo (I) ni barras giratorias (R L)
 CLOCKWISE = -1      # en la simulación (y hacia abajo) +1 es antihorario en pantalla
 
 

@@ -7,8 +7,13 @@ public class PlayerMovement : MonoBehaviour
 {
     [SerializeField] private float moveSpeed = 4f;
 
+    [Header("Hielo")]
+    [Tooltip("Sobre el hielo la velocidad cambia como mucho esto por segundo (u/s²). Menos = más resbaladizo.")]
+    [SerializeField] private float iceAcceleration = 6f;
+
     private Rigidbody2D rb;
     private Vector2 movementInput;
+    private Vector2 velocity;
     private bool canMove = true;
 
     private void Awake()
@@ -19,6 +24,9 @@ public class PlayerMovement : MonoBehaviour
     public void SetCanMove(bool value)
     {
         canMove = value;
+        // Un choque o un rebote corta el deslizamiento.
+        if (!value)
+            velocity = Vector2.zero;
     }
 
     private void Update()
@@ -49,8 +57,15 @@ public class PlayerMovement : MonoBehaviour
         if (!canMove)
             return;
         
-        Vector2 newPosition = rb.position +
-            movementInput * moveSpeed * Time.fixedDeltaTime;
+        Vector2 targetVelocity = movementInput * moveSpeed;
+
+        // Fuera del hielo el movimiento es el de siempre: responde al instante.
+        // Sobre el hielo la velocidad cambia poco a poco: el helicóptero patina y tarda en frenar.
+        velocity = IceZone.IsIce(rb.position)
+            ? Vector2.MoveTowards(velocity, targetVelocity, iceAcceleration * Time.fixedDeltaTime)
+            : targetVelocity;
+
+        Vector2 newPosition = rb.position + velocity * Time.fixedDeltaTime;
 
         rb.MovePosition(newPosition);
     }

@@ -17,6 +17,9 @@ using UnityEngine.Tilemaps;
 ///   T  trampolín: casillas de suelo junto a una pared; varias T seguidas forman uno más largo.
 ///      Mira hacia el lado contrario a la pared e invierte el sentido de giro del helicóptero.
 ///   M  plataforma móvil: un bloque de M es una plataforma de ese tamaño.
+///   I  hielo resbaladizo: suelo donde el helicóptero conserva el impulso (IceZone).
+///   R  barra giratoria en sentido horario; L  en sentido antihorario. La casilla es el eje y
+///      la barra mide 3 u: deja al menos 3 u libres alrededor (RotatingBar).
 ///   =  riel horizontal     !  riel vertical
 ///      La plataforma va y viene por todo su riel (las = o ! pegadas al bloque de M).
 /// Las líneas que empiezan por ';' son comentarios.
@@ -51,7 +54,7 @@ public static class LevelBuilder
     private const string LineMaterialPath =
         "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Unlit-Default.mat";
 
-    private const string FloorChars = ".SGDOTM=!";
+    private const string FloorChars = ".SGDOTM=!IRL";
 
     private static readonly Color HedgeColor = new Color32(118, 196, 74, 255);
     private static readonly Color InkColor = new Color32(74, 46, 32, 255);
@@ -338,6 +341,7 @@ public static class LevelBuilder
         }
 
         int outlines = BuildWallPhysicsAndOutline(walls, triangles);
+        int iceCount = BuildIce(rows, cols, At, levelRoot.transform);
 
         // Objetos del nivel
         Transform objects = new GameObject("Objects").transform;
@@ -383,6 +387,11 @@ public static class LevelBuilder
                         barrel.gameObject.AddComponent<CircleCollider2D>().radius = 0.75f;
                         occupied.Add((position, 1.1f));
                         break;
+                    case 'R':
+                    case 'L':
+                        CreateRotatingBar(position, At(col, row) == 'R' ? -RotatingBarSpeed : RotatingBarSpeed, objects);
+                        occupied.Add((position, 1.6f));
+                        break;
                 }
             }
         }
@@ -398,7 +407,7 @@ public static class LevelBuilder
         CreateCamera(player != null ? player.transform : null, floor, theme.Background);
         CreateHud();
 
-        return $"{levelSize.x}x{levelSize.y} u, {triangles.Count} diagonales, {outlines} contornos, {trampolineCount} trampolines, {platformCount} plataformas, {decorCount} adornos";
+        return $"{levelSize.x}x{levelSize.y} u, {triangles.Count} diagonales, {outlines} contornos, {trampolineCount} trampolines, {platformCount} plataformas, {iceCount} casillas de hielo, {decorCount} adornos";
     }
 
     /// <summary>
@@ -484,6 +493,26 @@ public static class LevelBuilder
 
         PlaceSprite("Rail End", "Rail_End", start, -13, rail.transform);
         PlaceSprite("Rail End", "Rail_End", end, -13, rail.transform);
+    }
+
+    private const float RotatingBarSpeed = 70f; // grados/s (el helicóptero gira a 90)
+
+    /// <summary>Barra giratoria de 2,9 x 0,3 u con su eje: lo que se ve es lo que choca.</summary>
+    private static void CreateRotatingBar(Vector2 center, float degreesPerSecond, Transform parent)
+    {
+        GameObject bar = new GameObject(degreesPerSecond < 0f ? "Rotating Bar (R)" : "Rotating Bar (L)", typeof(SpriteRenderer));
+        bar.transform.SetParent(parent, false);
+        bar.transform.position = center;
+        SpriteRenderer renderer = bar.GetComponent<SpriteRenderer>();
+        renderer.sprite = LoadSprite("RotatingBar");
+        renderer.sortingOrder = 2;
+
+        Rigidbody2D body = bar.AddComponent<Rigidbody2D>();
+        body.bodyType = RigidbodyType2D.Kinematic;
+        body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        bar.AddComponent<BoxCollider2D>().size = new Vector2(2.9f, 0.3f);
+        bar.AddComponent<CircleCollider2D>().radius = 0.22f; // eje central
+        bar.AddComponent<RotatingBar>().Configure(degreesPerSecond);
     }
 
     private static void CreatePlatform(Vector2 center, Vector2 size, Vector2 from, Vector2 to, Transform parent)
@@ -874,7 +903,31 @@ public static class LevelBuilder
         }
     }
 
-    private static Tile GetOrCreateTile(string tileName, string spriteName)
+    /// <summary>Capa de hielo resbaladizo: un Tilemap sin colisión sobre el suelo, con IceZone.</summary>
+    private static int BuildIce(int rows, int cols, System.Func<int, int, char> at, Transform levelRoot)
+    {
+        int count = 0;
+        Tilemap ice = null;
+        for (int row = 0; row < rows; row++)
+        for (int col = 0; col < cols; col++)
+        {
+            if (at(col, row) != 'I')
+                continue;
+            if (ice == null)
+            {
+                GameObject iceObject = new GameObject("Ice", typeof(Tilemap), typeof(TilemapRenderer));
+                iceObject.transform.SetParent(levelRoot, false);
+                iceObject.GetComponent<TilemapRenderer>().sortingOrder = -18; // sobre el suelo, bajo las paredes
+                ice = iceObject.GetComponent<Tilemap>();
+                iceObject.AddComponent<IceZone>();
+            }
+            ice.SetTile(new Vector3Int(col, rows - 1 - row, 0), GetOrCreateTile("IceFloor", "Tile_IceFloor", false));
+            count++;
+        }
+        return count;
+    }
+
+    private static Tile GetOrCreateTile(string tileName, string spriteName, bool solid = true)
     {
         EnsureFolder(TileFolder);
         string path = $"{TileFolder}/{tileName}.asset";
@@ -887,7 +940,7 @@ public static class LevelBuilder
 
         tile.sprite = LoadSprite(spriteName);
         // Los setos completos chocan como celda entera; las diagonales usan triángulos exactos.
-        tile.colliderType = spriteName.Contains("_Diag_") ? Tile.ColliderType.None : Tile.ColliderType.Grid;
+        tile.colliderType = !solid || spriteName.Contains("_Diag_") ? Tile.ColliderType.None : Tile.ColliderType.Grid;
         tile.color = Color.white;
         EditorUtility.SetDirty(tile);
         return tile;
