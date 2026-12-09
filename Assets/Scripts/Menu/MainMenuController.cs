@@ -60,7 +60,6 @@ public sealed class MainMenuController : MonoBehaviour
     private RectTransform toastRoot;
     private CanvasGroup toastGroup;
     private Text toastText;
-    private AudioSource musicSource;
     private AudioSource sfxSource;
     private AudioClip hoverClip;
     private AudioClip clickClip;
@@ -560,13 +559,7 @@ public sealed class MainMenuController : MonoBehaviour
 
     private void BuildAudio()
     {
-        musicSource = gameObject.AddComponent<AudioSource>();
-        musicSource.playOnAwake = false;
-        musicSource.loop = true;
-        musicSource.spatialBlend = 0f;
-        musicSource.volume = musicVolume;
-        musicSource.clip = CreateChiptuneClip();
-
+        // La música la pone GameAudio (sigue sonando entre escenas); aquí solo los clics del menú.
         sfxSource = gameObject.AddComponent<AudioSource>();
         sfxSource.playOnAwake = false;
         sfxSource.loop = false;
@@ -574,9 +567,6 @@ public sealed class MainMenuController : MonoBehaviour
         sfxSource.volume = sfxVolume;
         hoverClip = CreateToneClip("Menu Hover", 660f, 880f, 0.055f, 0.045f);
         clickClip = CreateToneClip("Menu Confirm", 520f, 980f, 0.1f, 0.07f);
-
-        if (musicSource.clip != null && musicVolume > 0.001f)
-            musicSource.Play();
     }
 
     private void LoadLevel(string sceneName)
@@ -611,15 +601,7 @@ public sealed class MainMenuController : MonoBehaviour
     private void SetMusicVolume(float value)
     {
         musicVolume = Mathf.Clamp01(value);
-        if (musicSource != null)
-        {
-            musicSource.volume = musicVolume;
-            if (musicVolume > 0.001f && !musicSource.isPlaying)
-                musicSource.Play();
-            else if (musicVolume <= 0.001f && musicSource.isPlaying)
-                musicSource.Pause();
-        }
-        PlayerPrefs.SetFloat(MusicVolumeKey, musicVolume);
+        GameAudio.SetMusicVolume(musicVolume);
     }
 
     private void SetSfxVolume(float value)
@@ -627,7 +609,7 @@ public sealed class MainMenuController : MonoBehaviour
         sfxVolume = Mathf.Clamp01(value);
         if (sfxSource != null)
             sfxSource.volume = sfxVolume;
-        PlayerPrefs.SetFloat(SfxVolumeKey, sfxVolume);
+        GameAudio.SetSfxVolume(sfxVolume);
     }
 
     private void PlaySfx(bool hover)
@@ -1247,36 +1229,6 @@ public sealed class MainMenuController : MonoBehaviour
         float qx = Mathf.Abs(x) - (halfWidth - radius);
         float qy = Mathf.Abs(y) - (halfHeight - radius);
         return new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
-    }
-
-    private AudioClip CreateChiptuneClip()
-    {
-        const int sampleRate = 22050;
-        const float stepSeconds = 0.268f;
-        int[] notes = { 72, 76, 79, 84, 79, 76, 74, 77, 81, 86, 81, 77, 72, 76, 79, 83,
-                        84, 79, 76, 72, 74, 77, 81, 86, 83, 79, 76, 74, 72, 76, 79, 84 };
-        int stepSamples = Mathf.RoundToInt(sampleRate * stepSeconds);
-        int sampleCount = stepSamples * notes.Length;
-        float[] samples = new float[sampleCount];
-        float[] frequencies = new float[notes.Length];
-        for (int i = 0; i < notes.Length; i++)
-            frequencies[i] = 440f * Mathf.Pow(2f, (notes[i] - 69) / 12f);
-
-        for (int i = 0; i < sampleCount; i++)
-        {
-            int step = i / stepSamples;
-            float localTime = (i % stepSamples) / (float)sampleRate;
-            float t = i / (float)sampleRate;
-            float envelope = Mathf.Clamp01(localTime / 0.012f) * Mathf.Clamp01((stepSeconds - localTime) / 0.038f);
-            float lead = Mathf.Sin(2f * Mathf.PI * frequencies[step] * t) > 0f ? 0.052f : -0.052f;
-            float bass = Mathf.Sin(2f * Mathf.PI * frequencies[(step / 4 * 4) % notes.Length] * 0.25f * t) * 0.035f;
-            float pluck = Mathf.Sin(2f * Mathf.PI * frequencies[(step + 7) % notes.Length] * 2f * t) * 0.012f;
-            samples[i] = (lead + bass + pluck) * envelope;
-        }
-
-        AudioClip clip = AudioClip.Create("Original Menu Chiptune", sampleCount, 1, sampleRate, false);
-        clip.SetData(samples, 0);
-        return clip;
     }
 
     private AudioClip CreateToneClip(string name, float startFrequency, float endFrequency, float duration, float amplitude)
