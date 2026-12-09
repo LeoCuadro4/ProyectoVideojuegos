@@ -35,6 +35,7 @@ public sealed class GameAudio : MonoBehaviour
     private readonly Dictionary<Song, AudioClip> songClips = new Dictionary<Song, AudioClip>();
     private AudioSource musicSource;
     private AudioSource rotorSource;
+    private AudioSource bladeSource;   // hélices: solo mientras el helicóptero se mueve
     private AudioSource sfxSource;
     private readonly Dictionary<Sfx, AudioClip> sfxClips = new Dictionary<Sfx, AudioClip>();
     private Song currentSong = Song.None;
@@ -46,6 +47,7 @@ public sealed class GameAudio : MonoBehaviour
     private GoalVictory goal;
     private Vector3 lastPlayerPosition;
     private float moveAmount;
+    private float bladeAmount;
 
     // ------------------------------------------------------------------ API
 
@@ -122,6 +124,8 @@ public sealed class GameAudio : MonoBehaviour
         musicSource = CreateSource(true);
         rotorSource = CreateSource(true);
         rotorSource.clip = CreateRotorClip();
+        bladeSource = CreateSource(true);
+        bladeSource.clip = CreateBladeClip();
         sfxSource = CreateSource(false);
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
@@ -152,6 +156,7 @@ public sealed class GameAudio : MonoBehaviour
         if (player != null)
             lastPlayerPosition = player.position;
         moveAmount = 0f;
+        bladeAmount = 0f;
 
         // Golpe, explosión y meta: eventos que ya existen (los objetos se destruyen con la escena).
         if (playerLives != null)
@@ -237,6 +242,8 @@ public sealed class GameAudio : MonoBehaviour
         {
             if (rotorSource.isPlaying)
                 rotorSource.Pause();
+            if (bladeSource.isPlaying)
+                bladeSource.Pause();
             return;
         }
 
@@ -249,6 +256,14 @@ public sealed class GameAudio : MonoBehaviour
         rotorSource.pitch = Mathf.Lerp(1f, 1.04f, moveAmount);
         if (!rotorSource.isPlaying)
             rotorSource.Play();
+
+        // Hélices: entran en ~0,15 s al moverse y se apagan en ~0,3 s al parar. Volumen bajo.
+        bool moving = speed > 0.5f;
+        bladeAmount = Mathf.MoveTowards(bladeAmount, moving ? 1f : 0f, dt / (moving ? 0.15f : 0.3f));
+        bladeSource.volume = SfxVolume * 0.18f * bladeAmount;
+        bladeSource.pitch = 0.95f + 0.1f * Mathf.Clamp01(speed / 6f);
+        if (!bladeSource.isPlaying)
+            bladeSource.Play();
     }
 
     // ------------------------------------------------------------------ música
@@ -680,6 +695,46 @@ public sealed class GameAudio : MonoBehaviour
     /// Bucle de 1 s, muy suave: una máquina que hace poca fuerza (un ronroneo grave y redondo) y el roce
     /// apagado de una banda que se desliza. Sin agudos ni golpes. La cola se funde con el inicio.
     /// </summary>
+    /// <summary>
+    /// Bucle de 1 s: el "chop-chop" ligero de unas hélices. Soplos de aire apagados (ruido filtrado sin agudos)
+    /// a 16 golpes por segundo con un toque grave muy suave. La cola se funde con el inicio.
+    /// </summary>
+    private static AudioClip CreateBladeClip()
+    {
+        int loop = SampleRate;
+        int fade = SampleRate / 10;
+        float[] raw = new float[loop + fade];
+        System.Random random = new System.Random(11);
+        float low1 = 0f, low2 = 0f;
+        float cut = Mathf.Clamp01(2f * Mathf.PI * 700f / SampleRate);   // filtro a ~700 Hz
+        for (int i = 0; i < raw.Length; i++)
+        {
+            float t = i / (float)SampleRate;
+            float noise = (float)(random.NextDouble() * 2.0 - 1.0);
+            low1 += (noise - low1) * cut;
+            low2 += (low1 - low2) * cut;
+            float pulse = 0.5f + 0.5f * Mathf.Cos(2f * Mathf.PI * 16f * t);
+            pulse = pulse * pulse * pulse;
+            float thump = Mathf.Sin(2f * Mathf.PI * 70f * t) * pulse;
+            raw[i] = low2 * (0.15f + pulse) * 3f + thump * 0.2f;
+        }
+
+        float[] samples = new float[loop];
+        for (int i = 0; i < loop; i++)
+        {
+            samples[i] = raw[i];
+            if (i < fade)
+            {
+                float k = i / (float)fade;
+                samples[i] = raw[i] * k + raw[loop + i] * (1f - k);
+            }
+        }
+        Normalize(samples, 0.5f);
+        AudioClip clip = AudioClip.Create("Helicopter Blades", loop, 1, SampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
     private static AudioClip CreateRotorClip()
     {
         int loop = SampleRate;
