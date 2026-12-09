@@ -9,7 +9,7 @@ public class PlayerMovement : MonoBehaviour
 
     [Header("Hielo")]
     [Tooltip("Sobre el hielo la velocidad cambia como mucho esto por segundo (u/s²). Menos = más resbaladizo.")]
-    [SerializeField] private float iceAcceleration = 6f;
+    [SerializeField] private float iceAcceleration = 4f;
 
     private Rigidbody2D rb;
     private Vector2 movementInput;

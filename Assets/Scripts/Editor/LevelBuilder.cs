@@ -24,7 +24,7 @@ using UnityEngine.Tilemaps;
 ///      La plataforma va y viene por todo su riel (las = o ! pegadas al bloque de M).
 /// Las líneas que empiezan por ';' son comentarios.
 /// "@theme marine" (arena, arrecife, boyas) o "@theme snow" (nieve, hielo, muñecos) cambian la
-/// ambientación; sin directiva, jardín.
+/// ambientación; sin directiva, jardín. "@barspeed 90" cambia la velocidad de las barras R/L (grados/s).
 ///
 /// Las esquinas en escalera se convierten en diagonales con colisión exacta, el contorno
 /// oscuro se dibuja sobre la colisión real (lo que se ve es lo que choca) y la decoración
@@ -100,6 +100,22 @@ public static class LevelBuilder
         SmallDecor = new[] { "Decor_Crystal", "Decor_SnowRock", "Decor_Snowflake", "Decor_Tuft" },
         Background = new Color32(122, 188, 230, 255),
     };
+
+    /// <summary>Valor numérico de una directiva "@nombre valor" del mapa, o el valor por defecto.</summary>
+    private static float DirectiveFloat(IEnumerable<string> directives, string name, float fallback, string mapPath)
+    {
+        foreach (string directive in directives)
+        {
+            string[] parts = directive.Substring(1).Split((char[])null, System.StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2 || parts[0] != name)
+                continue;
+            if (float.TryParse(parts[1], System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out float value))
+                return value;
+            Debug.LogWarning($"[LevelBuilder] Valor no válido en '{directive}' ({mapPath}); se usa {fallback}.");
+        }
+        return fallback;
+    }
 
     private static Theme ThemeFor(IEnumerable<string> directives, string mapPath)
     {
@@ -286,7 +302,9 @@ public static class LevelBuilder
             .Select(l => l.TrimEnd())
             .ToArray();
         // Las líneas "@..." son directivas (igual que en Tools/verify_level.py), no filas del mapa.
-        Theme theme = ThemeFor(allLines.Where(l => l.TrimStart().StartsWith("@")).Select(l => l.Trim()), mapPath);
+        string[] directives = allLines.Where(l => l.TrimStart().StartsWith("@")).Select(l => l.Trim()).ToArray();
+        Theme theme = ThemeFor(directives, mapPath);
+        float barSpeed = DirectiveFloat(directives, "barspeed", DefaultRotatingBarSpeed, mapPath);
         string[] lines = allLines.Where(l => !l.TrimStart().StartsWith("@")).ToArray();
         int rows = lines.Length;
         int cols = lines.Max(l => l.Length);
@@ -389,7 +407,7 @@ public static class LevelBuilder
                         break;
                     case 'R':
                     case 'L':
-                        CreateRotatingBar(position, At(col, row) == 'R' ? -RotatingBarSpeed : RotatingBarSpeed, objects);
+                        CreateRotatingBar(position, At(col, row) == 'R' ? -barSpeed : barSpeed, objects);
                         occupied.Add((position, 1.6f));
                         break;
                 }
@@ -495,7 +513,8 @@ public static class LevelBuilder
         PlaceSprite("Rail End", "Rail_End", end, -13, rail.transform);
     }
 
-    private const float RotatingBarSpeed = 70f; // grados/s (el helicóptero gira a 90)
+    // Grados/s de las barras giratorias (el helicóptero gira a 90). Cada mapa puede cambiarlo con "@barspeed 90".
+    private const float DefaultRotatingBarSpeed = 70f;
 
     /// <summary>Barra giratoria de 2,9 x 0,3 u con su eje: lo que se ve es lo que choca.</summary>
     private static void CreateRotatingBar(Vector2 center, float degreesPerSecond, Transform parent)
