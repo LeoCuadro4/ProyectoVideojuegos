@@ -273,7 +273,10 @@ public sealed class MainMenuController : MonoBehaviour
             new Vector2(-330f, 92f), new Vector2(286f, 138f), Green, LoadLevel01);
         SetButtonFontSize(levelOne, 23f);
 
-        CreateLockedLevel(page, 2, new Vector2(0f, 92f));
+        Button levelTwo = CreateButton(page, "Level 2 Button", "NIVEL 02\nJUGAR", "2",
+            new Vector2(0f, 92f), new Vector2(286f, 138f), Green, () => LoadLevel("Level02"));
+        SetButtonFontSize(levelTwo, 23f);
+
         CreateLockedLevel(page, 3, new Vector2(330f, 92f));
         CreateLockedLevel(page, 4, new Vector2(-330f, -87f));
         CreateLockedLevel(page, 5, new Vector2(0f, -87f));
@@ -448,6 +451,16 @@ public sealed class MainMenuController : MonoBehaviour
 
         if (musicSource.clip != null && musicVolume > 0.001f)
             musicSource.Play();
+    }
+
+    private void LoadLevel(string sceneName)
+    {
+        if (!Application.CanStreamedLevelBeLoaded(sceneName))
+        {
+            ShowToast(sceneName.ToUpperInvariant() + " NO ESTÁ EN LAS ESCENAS DE COMPILACIÓN");
+            return;
+        }
+        SceneManager.LoadScene(sceneName);
     }
 
     private void LoadLevel01()

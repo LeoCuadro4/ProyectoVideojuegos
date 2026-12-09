@@ -156,7 +156,7 @@ public sealed class Level01HudController : MonoBehaviour
         // Sin este pivote el panel quedaba centrado en la esquina y medio fuera de la pantalla.
         infoPanel.rectTransform.pivot = new Vector2(0f, 1f);
 
-        CreateText("Level Label", infoPanel.rectTransform, "NIVEL 1", 24,
+        CreateText("Level Label", infoPanel.rectTransform, LevelLabel(), 24,
             InkColor, TextAnchor.MiddleLeft,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -32f), new Vector2(-48f, 36f));
 
@@ -277,6 +277,16 @@ public sealed class Level01HudController : MonoBehaviour
             new Color32(255, 176, 59, 255), RestartLevel);
         CreateButton(panelRect, "Victory Menu Button", "MENÚ PRINCIPAL", new Vector2(0f, y - 88f),
             new Color32(98, 176, 226, 255), ReturnToMenu);
+    }
+
+    /// <summary>"Level02" -> "NIVEL 2". Si la escena no acaba en número, solo "NIVEL".</summary>
+    private static string LevelLabel()
+    {
+        string current = SceneManager.GetActiveScene().name;
+        int digits = 0;
+        while (digits < current.Length && char.IsDigit(current[current.Length - 1 - digits]))
+            digits++;
+        return digits == 0 ? "NIVEL" : "NIVEL " + int.Parse(current.Substring(current.Length - digits));
     }
 
     /// <summary>Level01 -> Level02. Devuelve null si esa escena no está en el juego.</summary>

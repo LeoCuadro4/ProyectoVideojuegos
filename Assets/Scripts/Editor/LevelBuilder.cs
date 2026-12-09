@@ -178,6 +178,7 @@ public static class LevelBuilder
             if (summary != null && EditorSceneManager.SaveScene(scene, scenePath))
             {
                 MarkBuilt(mapPath);
+                AddToBuildSettings(scenePath);
                 Debug.Log($"[LevelBuilder] Nivel construido: {scenePath} ({summary})");
             }
         }
@@ -194,6 +195,18 @@ public static class LevelBuilder
                 EditorSceneManager.OpenScene(scenePath);
             }
         }
+    }
+
+    /// <summary>Añade la escena a la lista de escenas del juego para que el menú y la victoria puedan cargarla.</summary>
+    private static void AddToBuildSettings(string scenePath)
+    {
+        List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes.ToList();
+        if (scenes.Any(s => s.path == scenePath))
+            return;
+
+        scenes.Add(new EditorBuildSettingsScene(scenePath, true));
+        EditorBuildSettings.scenes = scenes.ToArray();
+        Debug.Log($"[LevelBuilder] {scenePath} añadida a las escenas del juego (Build Settings).");
     }
 
     /// <summary>Rellena la escena con el nivel. Devuelve un resumen, o null si algo falló.</summary>
