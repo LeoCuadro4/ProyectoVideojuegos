@@ -16,6 +16,9 @@ using UnityEngine.Tilemaps;
 ///   D  señal en rombo (obstáculo)   O  barril (obstáculo)
 ///   T  trampolín: casillas de suelo junto a una pared; varias T seguidas forman uno más largo.
 ///      Mira hacia el lado contrario a la pared e invierte el sentido de giro del helicóptero.
+///   M  plataforma móvil: un bloque de M es una plataforma de ese tamaño.
+///   =  riel horizontal     !  riel vertical
+///      La plataforma va y viene por todo su riel (las = o ! pegadas al bloque de M).
 /// Las líneas que empiezan por ';' son comentarios.
 ///
 /// Las esquinas en escalera se convierten en diagonales con colisión exacta, el contorno
@@ -46,7 +49,7 @@ public static class LevelBuilder
     private const string LineMaterialPath =
         "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Unlit-Default.mat";
 
-    private const string FloorChars = ".SGDOT";
+    private const string FloorChars = ".SGDOTM=!";
 
     private static readonly Color HedgeColor = new Color32(118, 196, 74, 255);
     private static readonly Color InkColor = new Color32(74, 46, 32, 255);
@@ -200,6 +203,10 @@ public static class LevelBuilder
     /// <summary>Añade la escena a la lista de escenas del juego para que el menú y la victoria puedan cargarla.</summary>
     private static void AddToBuildSettings(string scenePath)
     {
+        // Solo los niveles de verdad (Level01, Level02...); los mapas de prueba no.
+        if (!Path.GetFileNameWithoutExtension(scenePath).StartsWith("Level"))
+            return;
+
         List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes.ToList();
         if (scenes.Any(s => s.path == scenePath))
             return;
@@ -323,6 +330,7 @@ public static class LevelBuilder
         }
 
         int trampolineCount = BuildTrampolines(rows, cols, At, IsFloor, CellCenter, objects, occupied);
+        int platformCount = BuildPlatforms(rows, cols, At, CellCenter, objects, occupied);
 
         int decorCount = ScatterDecor(rows, cols, IsFloor, CellCenter, occupied, levelRoot.transform, StableSeed(mapPath));
 
@@ -332,7 +340,111 @@ public static class LevelBuilder
         CreateCamera(player != null ? player.transform : null, floor);
         CreateHud();
 
-        return $"{levelSize.x}x{levelSize.y} u, {triangles.Count} diagonales, {outlines} contornos, {trampolineCount} trampolines, {decorCount} adornos";
+        return $"{levelSize.x}x{levelSize.y} u, {triangles.Count} diagonales, {outlines} contornos, {trampolineCount} trampolines, {platformCount} plataformas, {decorCount} adornos";
+    }
+
+    /// <summary>
+    /// Cada bloque rectangular de M es una plataforma que va y viene por su riel
+    /// (= a los lados para moverse en horizontal, ! arriba y abajo para moverse en vertical).
+    /// </summary>
+    private static int BuildPlatforms(int rows, int cols, System.Func<int, int, char> at,
+        System.Func<int, int, Vector3> cellCenter, Transform parent, List<(Vector2 position, float radius)> occupied)
+    {
+        bool[,] used = new bool[rows, cols];
+        int count = 0;
+
+        for (int row = 0; row < rows; row++)
+        {
+            for (int col = 0; col < cols; col++)
+            {
+                if (at(col, row) != 'M' || used[row, col])
+                    continue;
+
+                // Tamaño del bloque de M.
+                int c1 = col;
+                while (at(c1 + 1, row) == 'M') c1++;
+                int r1 = row;
+                while (Enumerable.Range(col, c1 - col + 1).All(c => at(c, r1 + 1) == 'M')) r1++;
+                for (int r = row; r <= r1; r++)
+                for (int c = col; c <= c1; c++)
+                    used[r, c] = true;
+
+                // Hasta dónde llega el riel por cada lado (en casillas).
+                int left = 0, right = 0, up = 0, down = 0;
+                for (int r = row; r <= r1; r++)
+                {
+                    int n = 0; while (at(col - 1 - n, r) == '=') n++; left = Mathf.Max(left, n);
+                    n = 0; while (at(c1 + 1 + n, r) == '=') n++; right = Mathf.Max(right, n);
+                }
+                for (int c = col; c <= c1; c++)
+                {
+                    int n = 0; while (at(c, row - 1 - n) == '!') n++; up = Mathf.Max(up, n);
+                    n = 0; while (at(c, r1 + 1 + n) == '!') n++; down = Mathf.Max(down, n);
+                }
+
+                Vector2 center = (cellCenter(col, row) + cellCenter(c1, r1)) / 2f;
+                Vector2 size = new Vector2((c1 - col + 1) * Cell, (r1 - row + 1) * Cell);
+                bool horizontal = left + right > 0;
+                if (!horizontal && up + down == 0)
+                    Debug.LogWarning($"[LevelBuilder] Plataforma sin riel en columna {col}, fila {row}: se queda quieta.");
+
+                // Extremos del recorrido (las filas del mapa crecen hacia abajo).
+                Vector2 from = horizontal ? center + Vector2.left * (left * Cell) : center + Vector2.up * (up * Cell);
+                Vector2 to = horizontal ? center + Vector2.right * (right * Cell) : center + Vector2.down * (down * Cell);
+
+                if (from != to)
+                    CreateRail(from, to, horizontal ? size.x : size.y, parent);
+                CreatePlatform(center, size, from, to, parent);
+
+                occupied.Add((center, Mathf.Max(size.x, size.y) * 0.5f));
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Riel con traviesas desde el principio hasta el final del recorrido, con un tope en cada extremo.</summary>
+    private static void CreateRail(Vector2 from, Vector2 to, float platformLength, Transform parent)
+    {
+        // El riel cubre todas sus casillas: los topes van en el centro de la primera y de la última.
+        Vector2 axis = (to - from).normalized;
+        float extra = platformLength * 0.5f - Cell * 0.5f;
+        Vector2 start = from - axis * extra;
+        Vector2 end = to + axis * extra;
+
+        GameObject rail = new GameObject("Rail", typeof(SpriteRenderer));
+        rail.transform.SetParent(parent, false);
+        rail.transform.position = (start + end) / 2f;
+        rail.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Abs(axis.y) > 0.5f ? 90f : 0f);
+        SpriteRenderer renderer = rail.GetComponent<SpriteRenderer>();
+        renderer.sprite = LoadSprite("Rail");
+        renderer.drawMode = SpriteDrawMode.Tiled;
+        renderer.tileMode = SpriteTileMode.Continuous;
+        renderer.size = new Vector2(Vector2.Distance(start, end) + Cell, Cell);
+        renderer.sortingOrder = -14;
+
+        PlaceSprite("Rail End", "Rail_End", start, -13, rail.transform);
+        PlaceSprite("Rail End", "Rail_End", end, -13, rail.transform);
+    }
+
+    private static void CreatePlatform(Vector2 center, Vector2 size, Vector2 from, Vector2 to, Transform parent)
+    {
+        GameObject platform = new GameObject("Moving Platform", typeof(SpriteRenderer));
+        platform.transform.SetParent(parent, false);
+        platform.transform.position = center;
+
+        SpriteRenderer renderer = platform.GetComponent<SpriteRenderer>();
+        renderer.sprite = LoadSprite("Platform");
+        renderer.drawMode = SpriteDrawMode.Sliced;
+        renderer.size = size;
+        renderer.sortingOrder = 1;
+
+        Rigidbody2D body = platform.AddComponent<Rigidbody2D>();
+        body.bodyType = RigidbodyType2D.Kinematic;
+        body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        platform.AddComponent<BoxCollider2D>().size = size;
+        platform.AddComponent<MovingPlatform>().Configure(from, to);
     }
 
     /// <summary>
@@ -680,7 +792,8 @@ public static class LevelBuilder
 
             string file = Path.GetFileName(path);
             bool trampoline = file == "Trampoline.png";
-            bool fullRect = file.StartsWith("Tile_") || file.StartsWith("Floor_") || trampoline;
+            bool platform = file == "Platform.png";
+            bool fullRect = file.StartsWith("Tile_") || file.StartsWith("Floor_") || trampoline || platform || file == "Rail.png";
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Single;
             importer.spritePixelsPerUnit = PixelsPerUnit;
@@ -694,7 +807,9 @@ public static class LevelBuilder
             importer.ReadTextureSettings(settings);
             settings.spriteMeshType = fullRect ? SpriteMeshType.FullRect : SpriteMeshType.Tight;
             // El trampolín se estira en modo Tiled: los extremos (24 px) no se repiten.
-            settings.spriteBorder = trampoline ? new Vector4(24f, 0f, 24f, 0f) : Vector4.zero;
+            // La plataforma se estira en modo Sliced: el marco (32 px) no se deforma.
+            settings.spriteBorder = trampoline ? new Vector4(24f, 0f, 24f, 0f)
+                : platform ? new Vector4(32f, 32f, 32f, 32f) : Vector4.zero;
             settings.spriteAlignment = (int)SpriteAlignment.Center;
             settings.spriteGenerateFallbackPhysicsShape = false;
             importer.SetTextureSettings(settings);

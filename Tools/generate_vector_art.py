@@ -240,6 +240,35 @@ def make_trampoline():
     c.save("Trampoline.png")
 
 
+def make_platform():
+    """Plataforma móvil: caja de madera de 1 x 1 u. Se estira en modo Sliced (bordes de 32 px)."""
+    c = Canvas(1.0)
+    c.rrect(5, 5, 123, 123, 12, WOOD_DARK, INK, 4)
+    c.rrect(17, 17, 111, 111, 6, WOOD, INK, 2.5)
+    # Juntas de las tablas (horizontales: se estiran bien a lo ancho)
+    for y in (48, 80):
+        c.line([(22, y), (106, y)], WOOD_DARK, 3)
+    # Tornillos en las esquinas
+    for x, y in ((11, 11), (117, 11), (11, 117), (117, 117)):
+        c.circle(x, y, 3.5, YELLOW, INK, 1.5)
+    c.save("Platform.png")
+
+
+def make_rail():
+    """Riel por el que se mueve la plataforma: 1 x 0,5 u, se repite a lo largo (modo Tiled)."""
+    c = Canvas(1.0, 0.5)
+    for x in (16, 48, 80, 112):           # traviesas cada 0,25 u
+        c.rrect(x - 6, 8, x + 6, 56, 3, WOOD_DARK)
+    for y in (20, 44):                     # dos carriles
+        c.d.rectangle([*c.p(0, y - 3), *c.p(128, y + 3)], fill=INK)
+    c.save("Rail.png")
+
+    end = Canvas(0.5)                      # tope en cada extremo del riel
+    end.circle(32, 32, 20, YELLOW, INK, 4)
+    end.circle(32, 32, 7, INK)
+    end.save("Rail_End.png")
+
+
 if __name__ == "__main__":
     make_floor()
     make_walls()
@@ -248,4 +277,6 @@ if __name__ == "__main__":
     make_obstacles()
     make_decor()
     make_trampoline()
+    make_platform()
+    make_rail()
     print("Sprites generados en", os.path.normpath(OUT))
