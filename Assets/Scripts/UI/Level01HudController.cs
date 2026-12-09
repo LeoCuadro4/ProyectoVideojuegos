@@ -93,6 +93,10 @@ public sealed class Level01HudController : MonoBehaviour
         if (isDefeated || isFinished)
             return;
 
+        // La ventana de inicio de nivel ya tiene el juego en pausa: Escape no abre la otra pausa.
+        if (LevelIntroPanel.IsOpen)
+            return;
+
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             if (isPaused)
@@ -439,7 +443,8 @@ public sealed class Level01HudController : MonoBehaviour
     {
         Time.timeScale = 1f;
 #if UNITY_EDITOR
-        Debug.Log("Salir: la aplicación se cerraría en una compilación ejecutable.");
+        // En el editor "salir del juego" es detener el modo Play.
+        UnityEditor.EditorApplication.isPlaying = false;
 #else
         Application.Quit();
 #endif
