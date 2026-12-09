@@ -112,8 +112,9 @@ public sealed class LevelIntroPanel : MonoBehaviour
             Sprite iceSprite = FirstTileSprite(ice.GetComponent<Tilemap>());
             bool obsidian = iceSprite != null && iceSprite.name.Contains("Obsidian");
             bool glass = iceSprite != null && iceSprite.name.Contains("RedGlass");
-            Add(entries, obsidian ? "OBSIDIANA" : glass ? "CRISTAL ROJO" : "HIELO",
-                (obsidian ? "Pulida y resbaladiza" : glass ? "Pulido y resbaladizo" : "Resbala") + ": tardas en frenar y en cambiar de dirección.",
+            bool moon = iceSprite != null && iceSprite.name.Contains("Moonglass");
+            Add(entries, obsidian ? "OBSIDIANA" : glass ? "CRISTAL ROJO" : moon ? "CRISTAL LUNAR" : "HIELO",
+                (obsidian ? "Pulida y resbaladiza" : glass || moon ? "Pulido y resbaladizo" : "Resbala") + ": tardas en frenar y en cambiar de dirección.",
                 iceSprite);
         }
 
@@ -148,6 +149,7 @@ public sealed class LevelIntroPanel : MonoBehaviour
         if (name.Contains("Snowman")) return "MUÑECO DE NIEVE";
         if (name.Contains("Boulder")) return "ROCA VOLCÁNICA";
         if (name.Contains("Orb")) return "ESFERA DE CRISTAL";
+        if (name.Contains("Moon")) return "LUNA";
         return "BARRIL";
     }
 

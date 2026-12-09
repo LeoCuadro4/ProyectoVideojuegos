@@ -127,6 +127,16 @@ public static class LevelBuilder
         SlipperyTile = "RedGlass", SlipperySprite = "Tile_RedGlass",
     };
 
+    // Sprites: Tools/generate_night_art.py
+    private static readonly Theme NightTheme = new Theme
+    {
+        WallTile = "Night", WallSprite = "Tile_Night", FloorSprite = "Floor_Dusk",
+        RoundObstacle = "Obstacle_Moon", BigDecor = "Decor_Lantern",
+        SmallDecor = new[] { "Decor_Star", "Decor_Firefly", "Decor_Crescent", "Decor_Pebble_Night" },
+        Background = new Color32(12, 14, 38, 255),
+        SlipperyTile = "Moonglass", SlipperySprite = "Tile_Moonglass",
+    };
+
     /// <summary>Valor numérico de una directiva "@nombre valor" del mapa, o el valor por defecto.</summary>
     private static float DirectiveFloat(IEnumerable<string> directives, string name, float fallback, string mapPath)
     {
@@ -158,6 +168,8 @@ public static class LevelBuilder
                 return VolcanoTheme;
             if (parts[1] == "crimson")
                 return CrimsonTheme;
+            if (parts[1] == "night")
+                return NightTheme;
             if (parts[1] != "garden")
                 Debug.LogWarning($"[LevelBuilder] Tema desconocido '{parts[1]}' en {mapPath}; se usa el jardín.");
         }

@@ -29,7 +29,7 @@ public sealed class GameAudio : MonoBehaviour
     /// <summary>Efectos de sonido que otros scripts pueden pedir con GameAudio.Play.</summary>
     public enum Sfx { Bounce, Hit, Explode, Goal, PanelOpen, PanelGo, Hover, Click, CircleClose, CircleOpen }
 
-    private enum Song { None, Menu, Garden, Marine, Snow, Volcano }
+    private enum Song { None, Menu, Garden, Marine, Snow, Volcano, Night }
     private enum Wave { Pulse12, Pulse25, Pulse50, Bell }
 
     private readonly Dictionary<Song, AudioClip> songClips = new Dictionary<Song, AudioClip>();
@@ -184,6 +184,7 @@ public sealed class GameAudio : MonoBehaviour
                 string name = tile is Tile simple && simple.sprite != null ? simple.sprite.name : "";
                 if (name.Contains("Reef")) return Song.Marine;
                 if (name.Contains("Ice")) return Song.Snow;
+                if (name.Contains("Night")) return Song.Night;
                 if (name.Contains("Lava") || name.Contains("Ruby")) return Song.Volcano; // carmesí: la más intensa
             }
         }
@@ -323,6 +324,20 @@ public sealed class GameAudio : MonoBehaviour
                     },
                     Roots = new[] { 40, 36, 38, 35 }, Minor = new[] { true, false, false, false },
                     Bass = "R.R.O.R.R.R.O.F.", Drums = "K.hSK.hSK.hSKKSS", ArpAlways = true,
+                };
+            case Song.Night: // noche: menor y misteriosa, con pulso constante para el último nivel
+                return new SongData
+                {
+                    Bpm = 124f, Lead = Wave.Bell,
+                    Melody = new[]
+                    {
+                        "A5 - . E5 A5 - C6 - B5 - . G5 E5 - - -",
+                        "F5 - . C5 F5 - A5 - G5 - . E5 D5 - - -",
+                        "A5 - C6 - E6 - D6 - C6 - B5 - C6 - A5 -",
+                        "G#5 - - - E5 - - - B5 - - - . . . .",
+                    },
+                    Roots = new[] { 45, 41, 43, 40 }, Minor = new[] { true, false, false, false },
+                    Bass = "R..O..R.F..O..R.", Drums = "K...h.S.K.h.S.hh", ArpAlways = true,
                 };
             default: // jardín
                 return new SongData
