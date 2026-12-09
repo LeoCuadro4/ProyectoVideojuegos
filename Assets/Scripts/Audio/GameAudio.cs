@@ -11,6 +11,8 @@ using UnityEngine.Tilemaps;
 ///    elegido según la pared del nivel. Al reiniciar el mismo nivel la música sigue sin cortarse.
 ///  - Helicóptero: zumbido mecánico suave del rotor en los niveles, algo más fuerte al moverse;
 ///    se calla en pausa, al perder y al llegar a la meta.
+///  - Efectos: trampolín, golpe, explosión, meta, ventana de obstáculos y botones del menú.
+///    Golpe, explosión y meta se enganchan solos a PlayerLives y GoalVictory.
 /// Los volúmenes son los de Opciones del menú (mismas claves de PlayerPrefs).
 /// </summary>
 public sealed class GameAudio : MonoBehaviour
@@ -24,12 +26,17 @@ public sealed class GameAudio : MonoBehaviour
     public static float MusicVolume { get; private set; } = 0.32f;
     public static float SfxVolume { get; private set; } = 0.55f;
 
+    /// <summary>Efectos de sonido que otros scripts pueden pedir con GameAudio.Play.</summary>
+    public enum Sfx { Bounce, Hit, Explode, Goal, PanelOpen, PanelGo, Hover, Click, CircleClose, CircleOpen }
+
     private enum Song { None, Menu, Garden, Marine, Snow, Volcano }
     private enum Wave { Pulse12, Pulse25, Pulse50, Bell }
 
     private readonly Dictionary<Song, AudioClip> songClips = new Dictionary<Song, AudioClip>();
     private AudioSource musicSource;
     private AudioSource rotorSource;
+    private AudioSource sfxSource;
+    private readonly Dictionary<Sfx, AudioClip> sfxClips = new Dictionary<Sfx, AudioClip>();
     private Song currentSong = Song.None;
     private Song targetSong = Song.None;
     private float musicFade = 1f; // 0..1, para cambiar de tema sin corte brusco
@@ -42,6 +49,19 @@ public sealed class GameAudio : MonoBehaviour
 
     // ------------------------------------------------------------------ API
 
+    /// <summary>Reproduce un efecto (suena aunque el juego esté en pausa o cambie la escena).</summary>
+    public static void Play(Sfx sfx)
+    {
+        if (instance == null || SfxVolume <= 0.001f)
+            return;
+        if (!instance.sfxClips.TryGetValue(sfx, out AudioClip clip))
+        {
+            clip = CreateSfxClip(sfx);
+            instance.sfxClips[sfx] = clip;
+        }
+        instance.sfxSource.PlayOneShot(clip, SfxVolume);
+    }
+
     public static void SetMusicVolume(float value)
     {
         MusicVolume = Mathf.Clamp01(value);
@@ -52,6 +72,35 @@ public sealed class GameAudio : MonoBehaviour
     {
         SfxVolume = Mathf.Clamp01(value);
         PlayerPrefs.SetFloat(SfxVolumeKey, SfxVolume);
+    }
+
+    public static bool MusicMuted => MusicVolume <= 0.001f;
+    public static bool SfxMuted => SfxVolume <= 0.001f;
+
+    /// <summary>
+    /// Silenciar = poner el volumen a 0 (así el deslizador de Opciones lo muestra igual);
+    /// al reactivar se recupera el volumen que había.
+    /// </summary>
+    public static void ToggleMusic()
+    {
+        if (MusicMuted)
+            SetMusicVolume(PlayerPrefs.GetFloat(MusicVolumeKey + ".BeforeMute", 0.32f));
+        else
+        {
+            PlayerPrefs.SetFloat(MusicVolumeKey + ".BeforeMute", MusicVolume);
+            SetMusicVolume(0f);
+        }
+    }
+
+    public static void ToggleSfx()
+    {
+        if (SfxMuted)
+            SetSfxVolume(PlayerPrefs.GetFloat(SfxVolumeKey + ".BeforeMute", 0.55f));
+        else
+        {
+            PlayerPrefs.SetFloat(SfxVolumeKey + ".BeforeMute", SfxVolume);
+            SetSfxVolume(0f);
+        }
     }
 
     // ------------------------------------------------------------------ arranque
@@ -73,6 +122,7 @@ public sealed class GameAudio : MonoBehaviour
         musicSource = CreateSource(true);
         rotorSource = CreateSource(true);
         rotorSource.clip = CreateRotorClip();
+        sfxSource = CreateSource(false);
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
 
@@ -102,6 +152,15 @@ public sealed class GameAudio : MonoBehaviour
         if (player != null)
             lastPlayerPosition = player.position;
         moveAmount = 0f;
+
+        // Golpe, explosión y meta: eventos que ya existen (los objetos se destruyen con la escena).
+        if (playerLives != null)
+        {
+            playerLives.LivesChanged += lives => { if (lives > 0) Play(Sfx.Hit); };
+            playerLives.Defeated += () => Play(Sfx.Explode);
+        }
+        if (goal != null)
+            goal.Reached += () => Play(Sfx.Goal);
 
         if (FindAnyObjectByType<Level01HudController>() != null)
             targetSong = LevelSong();
@@ -471,6 +530,133 @@ public sealed class GameAudio : MonoBehaviour
         float gain = peak / max;
         for (int i = 0; i < buffer.Length; i++)
             buffer[i] *= gain;
+    }
+
+    // ------------------------------------------------------------------ efectos
+
+    private static AudioClip CreateSfxClip(Sfx sfx)
+    {
+        float[] buffer;
+        switch (sfx)
+        {
+            case Sfx.Bounce: // "boing": barrido hacia arriba con vibrato
+                buffer = Sweep(0.28f, 180f, 620f, Wave.Pulse50, 0.5f, 14f, 6f);
+                break;
+            case Sfx.Hit: // golpe seco: ruido corto y tono que cae
+                buffer = Sweep(0.22f, 420f, 110f, Wave.Pulse25, 0.45f, 0f, 14f);
+                AddNoiseBurst(buffer, 0, 0.08f, 0.5f, 0.25f, 40f);
+                break;
+            case Sfx.Explode: // explosión: ruido grave largo y tono que se hunde
+                buffer = Sweep(0.9f, 160f, 38f, Wave.Pulse50, 0.35f, 0f, 4f);
+                AddNoiseBurst(buffer, 0, 0.9f, 0.9f, 0.08f, 5f);
+                break;
+            case Sfx.Goal: // fanfarria: arpegio ascendente y nota final
+                buffer = new float[(int)(1.0f * SampleRate)];
+                int[] notes = { 72, 76, 79, 84 };
+                int step = (int)(0.09f * SampleRate);
+                for (int i = 0; i < notes.Length; i++)
+                    AddTone(buffer, i * step, step - step / 6, Frequency(notes[i]), Wave.Pulse25, 0.5f);
+                AddTone(buffer, 4 * step, buffer.Length - 4 * step - 200, Frequency(84), Wave.Pulse25, 0.5f);
+                AddTone(buffer, 4 * step, buffer.Length - 4 * step - 200, Frequency(88), Wave.Pulse12, 0.25f);
+                break;
+            case Sfx.PanelOpen: // ventana: dos campanitas
+                buffer = new float[(int)(0.5f * SampleRate)];
+                AddTone(buffer, 0, (int)(0.3f * SampleRate), Frequency(79), Wave.Bell, 0.5f);
+                AddTone(buffer, (int)(0.1f * SampleRate), (int)(0.4f * SampleRate), Frequency(84), Wave.Bell, 0.5f);
+                break;
+            case Sfx.PanelGo: // "¡a volar!": subida rápida
+                buffer = Sweep(0.18f, 400f, 1300f, Wave.Pulse25, 0.4f, 0f, 8f);
+                break;
+            case Sfx.CircleClose: // cierre del círculo negro: bajada a saltos de semitono y golpe final
+            {
+                const float slide = 0.62f;
+                buffer = new float[(int)(0.95f * SampleRate)];
+                float phase = 0f;
+                int slideSamples = (int)(slide * SampleRate);
+                for (int i = 0; i < slideSamples; i++)
+                {
+                    float t = i / (float)SampleRate;
+                    float midi = Mathf.Round(Mathf.Lerp(84f, 45f, t / slide)); // a saltos: suena a arcade
+                    phase += Frequency((int)midi) / SampleRate;
+                    if (phase >= 1f) phase -= 1f;
+                    float envelope = Mathf.Min(1f, t / 0.005f) * Mathf.Lerp(1f, 0.5f, t / slide);
+                    buffer[i] = (phase < 0.25f ? 1f : -1f) * 0.35f * envelope;
+                }
+                float thumpPhase = 0f;
+                for (int i = slideSamples; i < buffer.Length; i++) // "clac" grave al cerrarse
+                {
+                    float t = (i - slideSamples) / (float)SampleRate;
+                    thumpPhase += (40f + 90f * Mathf.Exp(-t * 25f)) / SampleRate;
+                    buffer[i] += Mathf.Sin(2f * Mathf.PI * thumpPhase) * Mathf.Exp(-t * 14f) * 0.9f;
+                }
+                AddNoiseBurst(buffer, slideSamples, 0.12f, 0.6f, 0.15f, 35f);
+                break;
+            }
+            case Sfx.CircleOpen: // apertura del círculo: subida a saltos de semitono y brillo final
+            {
+                const float slide = 0.5f;
+                buffer = new float[(int)(0.8f * SampleRate)];
+                float phase = 0f;
+                int slideSamples = (int)(slide * SampleRate);
+                for (int i = 0; i < slideSamples; i++)
+                {
+                    float t = i / (float)SampleRate;
+                    float midi = Mathf.Round(Mathf.Lerp(48f, 84f, t / slide));
+                    phase += Frequency((int)midi) / SampleRate;
+                    if (phase >= 1f) phase -= 1f;
+                    float envelope = Mathf.Min(1f, t / 0.005f) * Mathf.Lerp(0.6f, 1f, t / slide);
+                    buffer[i] = (phase < 0.25f ? 1f : -1f) * 0.3f * envelope;
+                }
+                AddTone(buffer, slideSamples, buffer.Length - slideSamples - 100, Frequency(88), Wave.Bell, 0.45f);
+                AddTone(buffer, slideSamples + 1600, buffer.Length - slideSamples - 1700, Frequency(91), Wave.Bell, 0.35f);
+                break;
+            }
+            case Sfx.Hover:
+                buffer = Sweep(0.05f, 660f, 880f, Wave.Pulse12, 0.25f, 0f, 30f);
+                break;
+            default: // Click
+                buffer = Sweep(0.1f, 520f, 990f, Wave.Pulse25, 0.35f, 0f, 16f);
+                break;
+        }
+        Normalize(buffer, 0.6f);
+        AudioClip clip = AudioClip.Create("Sfx " + sfx, buffer.Length, 1, SampleRate, false);
+        clip.SetData(buffer, 0);
+        return clip;
+    }
+
+    /// <summary>Tono que va de una frecuencia a otra, con vibrato opcional y caída exponencial.</summary>
+    private static float[] Sweep(float seconds, float from, float to, Wave wave, float amplitude,
+        float vibratoHz, float decay)
+    {
+        int length = (int)(seconds * SampleRate);
+        float[] buffer = new float[length];
+        float duty = wave == Wave.Pulse12 ? 0.125f : wave == Wave.Pulse25 ? 0.25f : 0.5f;
+        float phase = 0f;
+        for (int i = 0; i < length; i++)
+        {
+            float t = i / (float)SampleRate;
+            float k = t / seconds;
+            float frequency = Mathf.Lerp(from, to, k) * (1f + 0.06f * Mathf.Sin(2f * Mathf.PI * vibratoHz * t));
+            phase += frequency / SampleRate;
+            if (phase >= 1f) phase -= 1f;
+            float envelope = Mathf.Min(1f, t / 0.004f) * Mathf.Exp(-t * decay) * Mathf.Clamp01((seconds - t) / 0.02f);
+            buffer[i] = (phase < duty ? 1f : -1f) * amplitude * envelope;
+        }
+        return buffer;
+    }
+
+    /// <summary>Ruido filtrado (más grave cuanto menor es "smooth") que se apaga con "decay".</summary>
+    private static void AddNoiseBurst(float[] buffer, int start, float seconds, float amplitude, float smooth, float decay)
+    {
+        System.Random random = new System.Random(11);
+        int length = Mathf.Min((int)(seconds * SampleRate), buffer.Length - start);
+        float low = 0f;
+        for (int i = 0; i < length; i++)
+        {
+            float t = i / (float)SampleRate;
+            low += ((float)(random.NextDouble() * 2.0 - 1.0) - low) * smooth;
+            buffer[start + i] += low * amplitude * Mathf.Exp(-t * decay) * Mathf.Clamp01((seconds - t) / 0.02f);
+        }
     }
 
     // ------------------------------------------------------------------ rotor

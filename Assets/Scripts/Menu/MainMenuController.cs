@@ -60,9 +60,6 @@ public sealed class MainMenuController : MonoBehaviour
     private RectTransform toastRoot;
     private CanvasGroup toastGroup;
     private Text toastText;
-    private AudioSource sfxSource;
-    private AudioClip hoverClip;
-    private AudioClip clickClip;
     private Coroutine pageTransition;
     private Coroutine toastRoutine;
     private float musicVolume;
@@ -559,14 +556,7 @@ public sealed class MainMenuController : MonoBehaviour
 
     private void BuildAudio()
     {
-        // La música la pone GameAudio (sigue sonando entre escenas); aquí solo los clics del menú.
-        sfxSource = gameObject.AddComponent<AudioSource>();
-        sfxSource.playOnAwake = false;
-        sfxSource.loop = false;
-        sfxSource.spatialBlend = 0f;
-        sfxSource.volume = sfxVolume;
-        hoverClip = CreateToneClip("Menu Hover", 660f, 880f, 0.055f, 0.045f);
-        clickClip = CreateToneClip("Menu Confirm", 520f, 980f, 0.1f, 0.07f);
+        // Música y efectos los pone GameAudio (siguen sonando al cambiar de escena).
     }
 
     private void LoadLevel(string sceneName)
@@ -607,18 +597,12 @@ public sealed class MainMenuController : MonoBehaviour
     private void SetSfxVolume(float value)
     {
         sfxVolume = Mathf.Clamp01(value);
-        if (sfxSource != null)
-            sfxSource.volume = sfxVolume;
         GameAudio.SetSfxVolume(sfxVolume);
     }
 
     private void PlaySfx(bool hover)
     {
-        if (sfxSource == null || sfxVolume <= 0.001f)
-            return;
-        AudioClip clip = hover ? hoverClip : clickClip;
-        if (clip != null)
-            sfxSource.PlayOneShot(clip);
+        GameAudio.Play(hover ? GameAudio.Sfx.Hover : GameAudio.Sfx.Click);
     }
 
     private void ShowToast(string message)
@@ -1229,26 +1213,6 @@ public sealed class MainMenuController : MonoBehaviour
         float qx = Mathf.Abs(x) - (halfWidth - radius);
         float qy = Mathf.Abs(y) - (halfHeight - radius);
         return new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
-    }
-
-    private AudioClip CreateToneClip(string name, float startFrequency, float endFrequency, float duration, float amplitude)
-    {
-        const int sampleRate = 22050;
-        int sampleCount = Mathf.Max(1, Mathf.RoundToInt(sampleRate * duration));
-        float[] samples = new float[sampleCount];
-        float phase = 0f;
-        for (int i = 0; i < sampleCount; i++)
-        {
-            float t = i / (float)sampleRate;
-            float p = t / duration;
-            float frequency = Mathf.Lerp(startFrequency, endFrequency, p);
-            phase += 2f * Mathf.PI * frequency / sampleRate;
-            float envelope = Mathf.Clamp01(t / 0.008f) * Mathf.Clamp01((duration - t) / 0.025f);
-            samples[i] = Mathf.Sin(phase) * amplitude * envelope;
-        }
-        AudioClip clip = AudioClip.Create(name, sampleCount, 1, sampleRate, false);
-        clip.SetData(samples, 0);
-        return clip;
     }
 
     private static string Percent(float value)

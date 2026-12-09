@@ -190,6 +190,7 @@ public sealed class LevelIntroPanel : MonoBehaviour
     {
         IsOpen = true;
         Time.timeScale = 0f;
+        GameAudio.Play(GameAudio.Sfx.PanelOpen);
 
         canvasObject = new GameObject("Level Intro Canvas",
             typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -263,6 +264,10 @@ public sealed class LevelIntroPanel : MonoBehaviour
 
     private void Update()
     {
+        // La transición circular pone timeScale = 1 al abrirse: la ventana mantiene la pausa.
+        if (Time.timeScale != 0f)
+            Time.timeScale = 0f;
+
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame ||
                                  keyboard.spaceKey.wasPressedThisFrame))
@@ -275,6 +280,7 @@ public sealed class LevelIntroPanel : MonoBehaviour
             return;
         IsOpen = false;
         Time.timeScale = 1f;
+        GameAudio.Play(GameAudio.Sfx.PanelGo);
         Destroy(gameObject);
     }
 
@@ -364,7 +370,7 @@ public sealed class LevelIntroPanel : MonoBehaviour
     }
 
     /// <summary>Marco redondeado con contorno oscuro (igual que el del HUD); se tiñe con Image.color.</summary>
-    private static Sprite CreateFrameSprite()
+    internal static Sprite CreateFrameSprite()
     {
         const int size = 48;
         const float radius = 16f;

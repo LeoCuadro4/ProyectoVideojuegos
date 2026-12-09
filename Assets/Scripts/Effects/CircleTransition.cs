@@ -49,6 +49,7 @@ public sealed class CircleTransition : MonoBehaviour
         Vector2 focus = WorldToCanvas(worldFocus);
         float maxRadius = FarthestCornerDistance(focus);
 
+        GameAudio.Play(GameAudio.Sfx.CircleClose);
         yield return Animate(focus, maxRadius, 0f, CloseDuration);
         yield return new WaitForSecondsRealtime(BlackHold);
 
@@ -58,6 +59,7 @@ public sealed class CircleTransition : MonoBehaviour
 
         PlayerMovement player = FindAnyObjectByType<PlayerMovement>();
         focus = player != null ? WorldToCanvas(player.transform.position) : ScreenSize / 2f;
+        GameAudio.Play(GameAudio.Sfx.CircleOpen);
         yield return Animate(focus, 0f, FarthestCornerDistance(focus), OpenDuration);
 
         Destroy(gameObject);

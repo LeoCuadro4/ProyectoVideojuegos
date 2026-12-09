@@ -47,6 +47,7 @@ public class Trampoline : MonoBehaviour
             return;
 
         lastBounceTime = Time.time;
+        GameAudio.Play(GameAudio.Sfx.Bounce);
         HelicopterRotation rotation = player.GetComponent<HelicopterRotation>();
         if (rotation != null)
             rotation.FlipDirection();
