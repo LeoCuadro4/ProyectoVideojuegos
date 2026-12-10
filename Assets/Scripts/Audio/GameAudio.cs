@@ -167,7 +167,7 @@ public sealed class GameAudio : MonoBehaviour
         if (goal != null)
             goal.Reached += () => Play(Sfx.Goal);
 
-        if (FindAnyObjectByType<Level01HudController>() != null)
+        if (FindAnyObjectByType<LevelHud>() != null)
             targetSong = LevelSong();
         else if (FindAnyObjectByType<MainMenuController>() != null)
             targetSong = Song.Menu;

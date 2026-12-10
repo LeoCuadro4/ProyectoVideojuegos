@@ -888,14 +888,14 @@ public static class LevelBuilder
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = background;
 
-        Level01CameraBoundsFollow follow = cameraObject.AddComponent<Level01CameraBoundsFollow>();
+        LevelCameraFollow follow = cameraObject.AddComponent<LevelCameraFollow>();
         follow.Configure(target, cam, bounds, 0.18f);
     }
 
     private static void CreateHud()
     {
         GameObject hud = new GameObject("Level01 HUD");
-        Level01HudController controller = hud.AddComponent<Level01HudController>();
+        LevelHud controller = hud.AddComponent<LevelHud>();
         SerializedObject serialized = new SerializedObject(controller);
         serialized.FindProperty("pixelFont").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
         serialized.ApplyModifiedPropertiesWithoutUndo();

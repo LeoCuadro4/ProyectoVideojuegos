@@ -61,7 +61,7 @@ public sealed class LevelIntroPanel : MonoBehaviour
         lastSceneName = scene.name;
 
         // Solo en los niveles (las escenas con HUD de nivel) y no al reiniciar el mismo nivel.
-        Level01HudController hud = FindAnyObjectByType<Level01HudController>();
+        LevelHud hud = FindAnyObjectByType<LevelHud>();
         if (hud == null || isRestart)
             return;
 
@@ -196,7 +196,7 @@ public sealed class LevelIntroPanel : MonoBehaviour
     }
 
     /// <summary>La fuente pixel del HUD (el LevelBuilder se la asigna); si no, la integrada.</summary>
-    private static Font FindHudFont(Level01HudController hud)
+    private static Font FindHudFont(LevelHud hud)
     {
         foreach (Text text in FindObjectsByType<Text>())
             if (text.font != null && text.font.name != "LegacyRuntime")
