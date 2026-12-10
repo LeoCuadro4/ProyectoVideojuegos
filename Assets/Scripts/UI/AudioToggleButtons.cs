@@ -33,7 +33,7 @@ public sealed class AudioToggleButtons : MonoBehaviour
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (FindAnyObjectByType<Level01HudController>() == null)
+        if (FindAnyObjectByType<LevelHud>() == null)
             return;
         new GameObject("Audio Toggle Buttons").AddComponent<AudioToggleButtons>().Build();
     }

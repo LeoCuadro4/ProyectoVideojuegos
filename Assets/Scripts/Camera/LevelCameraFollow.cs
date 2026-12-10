@@ -1,7 +1,7 @@
 using UnityEngine;
 
 [DisallowMultipleComponent]
-public sealed class Level01CameraBoundsFollow : MonoBehaviour
+public sealed class LevelCameraFollow : MonoBehaviour
 {
     [SerializeField] private Transform target;
     [SerializeField] private Camera levelCamera;

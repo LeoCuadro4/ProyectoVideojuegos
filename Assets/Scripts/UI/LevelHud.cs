@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// UI graphics are generated at runtime so this feature adds no external art assets.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class Level01HudController : MonoBehaviour
+public sealed class LevelHud : MonoBehaviour
 {
     [SerializeField] private Font pixelFont;
 
