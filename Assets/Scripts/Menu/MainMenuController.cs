@@ -467,13 +467,13 @@ public sealed class MainMenuController : MonoBehaviour
 
         CreateText("Project Credits Title", page, "HELI EXPRESS · JUEGO 2D", new Vector2(0f, 148f),
             new Vector2(830f, 42f), 25f, Orange, TextAnchor.MiddleCenter, true);
-        CreateText("Santiago Credit", page, "SANTIAGO", new Vector2(-275f, 62f), new Vector2(340f, 38f),
+        CreateText("Santiago Credit", page, "SANTIAGO AMARILES", new Vector2(-240f, 62f), new Vector2(460f, 38f),
             23f, Ink, TextAnchor.MiddleCenter, true);
-        CreateText("Santiago Role", page, "DISEÑO DEL LABERINTO Y META", new Vector2(-275f, 20f),
+        CreateText("Santiago Role", page, "DISEÑO DEL LABERINTO Y META", new Vector2(-240f, 20f),
             new Vector2(430f, 36f), 15f, Muted, TextAnchor.MiddleCenter, false);
-        CreateText("Leonardo Credit", page, "LEONARDO", new Vector2(275f, 62f), new Vector2(340f, 38f),
+        CreateText("Leonardo Credit", page, "LEONARDO CUADRO", new Vector2(240f, 62f), new Vector2(460f, 38f),
             23f, Ink, TextAnchor.MiddleCenter, true);
-        CreateText("Leonardo Role", page, "HELICÓPTERO, MOVIMIENTO Y COLISIONES", new Vector2(275f, 20f),
+        CreateText("Leonardo Role", page, "HELICÓPTERO, MOVIMIENTO Y COLISIONES", new Vector2(240f, 20f),
             new Vector2(480f, 36f), 14f, Muted, TextAnchor.MiddleCenter, false);
 
         CreateText("Project Info", page, "UNITY 6 · UNIVERSAL 2D\nPROYECTO UNIVERSITARIO", new Vector2(0f, -76f),
