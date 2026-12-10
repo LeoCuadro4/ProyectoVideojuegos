@@ -17,7 +17,7 @@ Juego 2D de habilidad hecho en **Unity 6 (URP 2D)**. Eres el piloto de un helic�
 9 niveles con temas distintos: jardín, marino, nieve, volcán, carmesí y noche. Cada nivel se diseña como un mapa de texto y un script de editor (`LevelBuilder`) lo convierte en escena.
 
 ## 👥 Créditos
-- **Santiago Amariles**: diseño del laberinto y meta
-- **Leonardo Cuadro**: helicóptero, movimiento y colisiones
+- **Santiago Amariles**: diseño de niveles, menú, sonidos y UI
+- **Leonardo Cuadro**: jugador, diseño de niveles y mecanicas de juego
 
 *Proyecto universitario.*
